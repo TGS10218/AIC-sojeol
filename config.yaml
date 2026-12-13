@@ -1,4 +1,4 @@
-# 뭔일 설정값 (SDD §7). 1차 반복에서 쓰는 키만 둠, 나머지는 해당 반복에서 추가
+# 소절이 설정값 (SDD §7). 1차 반복에서 쓰는 키만 둠, 나머지는 해당 반복에서 추가
 db_path: data/sojeol.db
 
 llm:
@@ -11,7 +11,7 @@ llm:
     claude-haiku-5-5: [0.1, 0.5]
 
 assistant:
-  default_name: 뭔일이
+  default_name: 소절이
   name_max: 10
 
 # POL §8, 발표 전 최신 번호 재확인

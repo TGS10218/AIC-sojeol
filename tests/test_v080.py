@@ -10,14 +10,14 @@ def test_topic_list_date_is_kst():
 
 
 def test_josa_follows_final_consonant():
-    assert render.josa("뭔일이") == "뭔일이가" and render.josa("멀린") == "멀린이"
+    assert render.josa("소절이") == "소절이가" and render.josa("노을") == "노을이"
 
 
 def test_result_titles_use_assistant_name(make):
     ctl, _, _ = make()
     out = ctl.end(talk(ctl, 1), NOW).output
-    top, rest = render.mindset_html(out, [], {}, "멀린")
-    assert "멀린이 해석한 이번 대화 주제" in top and "멀린이 정리한 상황" in rest and "뭔일이가" not in top + rest
+    top, rest = render.mindset_html(out, [], {}, "노을")
+    assert "노을이 해석한 이번 대화 주제" in top and "노을이 정리한 상황" in rest and "소절이가" not in top + rest
 
 
 def test_turn_idx_continues_after_purge(make):

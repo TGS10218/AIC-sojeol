@@ -1,4 +1,4 @@
-﻿# 뭔일 MVP 안드로이드 앱(APK) 빌드. Android Studio·Gradle 없이 JDK + Android build-tools만으로 만듦
+﻿# 소절이 안드로이드 앱(APK) 빌드. Android Studio·Gradle 없이 JDK + Android build-tools만으로 만듦
 # 사용: powershell -ExecutionPolicy Bypass -File mobile\android\build_apk.ps1
 # 처음 한 번 도구를 저장소 안 .tools\ (git 제외)에 내려받음: JDK 17 약 180MB, build-tools 34 약 58MB, platform 34 약 64MB
 # 내려받으면 Android SDK 이용약관(https://developer.android.com/studio/terms)에 동의한 것으로 봄
@@ -43,7 +43,7 @@ $src = "$root\mobile\android"; $b = "$root\mobile\android\build"
 if (Test-Path $b) { Remove-Item $b -Recurse -Force }
 New-Item -ItemType Directory -Force "$b\res\values", "$b\gen", "$b\obj", "$b\dex" | Out-Null
 Copy-Item "$src\res\*" "$b\res" -Recurse
-$xml = "<?xml version=`"1.0`" encoding=`"utf-8`"?>`n<resources>`n  <string name=`"app_name`">뭔일</string>`n" +
+$xml = "<?xml version=`"1.0`" encoding=`"utf-8`"?>`n<resources>`n  <string name=`"app_name`">소절이</string>`n" +
        "  <string name=`"default_server`">https://${ip}:7860</string>`n</resources>`n"
 [IO.File]::WriteAllText("$b\res\values\strings.xml", $xml, (New-Object Text.UTF8Encoding $false))
 
@@ -62,7 +62,7 @@ $classes = Get-ChildItem "$b\obj" -Recurse -Filter *.class | ForEach-Object Full
 $ks = "$tools\debug.keystore"
 if (-not (Test-Path $ks)) {
     & keytool -genkeypair -keystore $ks -storepass android -keypass android -alias sojeol -keyalg RSA -keysize 2048 `
-        -validity 10000 -dname "CN=Mwonil MVP Debug" 2>&1 | Out-Null
+        -validity 10000 -dname "CN=Sojeol Debug" 2>&1 | Out-Null
     if ($LASTEXITCODE) { throw "keytool 실패" }
 }
 New-Item -ItemType Directory -Force "$root\mobile\dist" | Out-Null

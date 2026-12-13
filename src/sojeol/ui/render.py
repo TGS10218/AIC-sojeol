@@ -69,7 +69,7 @@ EMO_DESC = {
     "만족": "원하던 것을 이뤄 흡족한 감정이에요.", "성적 욕구": "성적으로 끌리는 감정이에요.",
     "놀람": "예상 못 한 일에 순간 놀라는 감정이에요.",
 }
-EMO_COUNT_NOTE = (f"뭔일은 감정을 {len(EMOTIONS)}가지로 구분해요 ({', '.join(EMOTIONS)}). "
+EMO_COUNT_NOTE = (f"이 앱은 감정을 {len(EMOTIONS)}가지로 구분해요 ({', '.join(EMOTIONS)}). "
                   "여기에는 그중 지난 7일 대화에서 나온 감정만 보여요.")
 AXIS_LABEL = {"reversibility": "되돌릴 수 있음", "relationship": "관계에 좋음", "long_term": "1년 뒤에도 이득",
               "feasibility": "실제로 해낼 수 있음", "value_fit": "사용자 가치와 맞음"}
@@ -135,7 +135,7 @@ def josa(word: str, pair: str = "이가") -> str:
 
 
 def mindset_html(o: AnalysisOutput, contacts: list[dict], fb: dict | None = None,
-                 name: str = "뭔일이") -> tuple[str, str]:
+                 name: str = "소절이") -> tuple[str, str]:
     """R02 마인드셋 추천을 (1~2순위, 나머지)로 나눔. 사이에 "다른 대화주제도 있어" 등 버튼이 들어감."""
     summary = o.summary or f"{o.situation['issue']} {o.situation['goal']}"  # v0.7.0 이전 분석은 쟁점·목표로 대신
     top = [f"<section class='topic'><div class='topic-h'>{e(josa(name))} 해석한 이번 대화 주제</div>"
@@ -331,7 +331,7 @@ CSS += """
 BUSY_STEPS = ("위기 신호 다시 확인", "대화 정리 (사실·감정·쟁점·목표)", "추천 항목 만들고 순위 매기기")
 
 
-# 뭔일이 반응 상태 (F11 M4, FR-CMP-06): 눈·눈썹·입만 바꾸는 단순한 얼굴
+# 소절이 반응 상태 (F11 M4, FR-CMP-06): 눈·눈썹·입만 바꾸는 단순한 얼굴
 MOOD_LABEL = {"listen": "듣는 중", "curious": "궁금해요", "think": "정리 중", "worry": "걱정돼요", "glad": "반가워요"}
 _FACE = {
     "listen": '<circle cx="14" cy="17" r="2"/><circle cx="26" cy="17" r="2"/><path d="M14 26q6 3 12 0" fill="none"/>',

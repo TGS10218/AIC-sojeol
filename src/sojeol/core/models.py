@@ -13,7 +13,7 @@ class TurnResult(BaseModel):
     goal: str | None = None
     ai_audio: str | None = None
     offer_tone: bool = False  # 이번에 말투 설정을 제안할지 (사용자 말 4개째, 한 번만)
-    mood: str | None = None  # 뭔일이 반응 상태 (FR-CMP-06), 위기 이력 대화는 None
+    mood: str | None = None  # 소절이 반응 상태 (FR-CMP-06), 위기 이력 대화는 None
 
 
 class CrisisOut(BaseModel):
@@ -60,7 +60,7 @@ class StructureOut(BaseModel):
     facts: list[str] = Field(min_length=1)
     emotions: list[str] = Field(min_length=1)
     title: str = Field(max_length=20)
-    summary: str = ""  # 뭔일이가 해석한 이번 대화 주제, 2~3문장 (결과 화면 제목 아래)
+    summary: str = ""  # 소절이가 해석한 이번 대화 주제, 2~3문장 (결과 화면 제목 아래)
     issue: str
     goal: str
     issue_key: str

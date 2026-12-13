@@ -1,7 +1,7 @@
 [project]
 name = "sojeol"
-version = "0.16.0"
-description = "뭔일 (Mwonil) 웹 MVP"
+version = "0.17.0"
+description = "소절이: 관계형 AI 컴패니언 (가상 싱어송라이터)"
 requires-python = ">=3.12"
 dependencies = [
     "anthropic",

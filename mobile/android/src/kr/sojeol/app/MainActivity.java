@@ -24,7 +24,7 @@ import android.widget.EditText;
 import java.util.ArrayList;
 import java.util.List;
 
-/** 뭔일 MVP 앱: PC에서 mobile/serve_lan.ps1로 띄운 뭔일 서버를 여는 WebView 한 장 (LLM 키는 PC에만 있음). */
+/** 소절이 앱: PC에서 mobile/serve_lan.ps1로 띄운 소절이 서버를 여는 WebView 한 장 (LLM 키는 PC에만 있음). */
 public class MainActivity extends Activity {
     private static final int REQ_PERM = 1, REQ_FILE = 2;
     private WebView web;
@@ -46,7 +46,7 @@ public class MainActivity extends Activity {
         web.setWebViewClient(new WebViewClient() {
             @Override
             public void onReceivedSslError(WebView v, SslErrorHandler h, SslError e) {
-                // PC의 자체 서명 인증서: 사용자가 넣은 뭔일 서버 주소에서만 허용, 다른 사이트는 거부
+                // PC의 자체 서명 인증서: 사용자가 넣은 소절이 서버 주소에서만 허용, 다른 사이트는 거부
                 String host = Uri.parse(e.getUrl()).getHost();
                 if (host != null && host.equals(Uri.parse(server()).getHost())) h.proceed(); else h.cancel();
             }
@@ -89,7 +89,7 @@ public class MainActivity extends Activity {
     private void askServer(String msg) {
         final EditText in = new EditText(this);
         in.setText(server());
-        new AlertDialog.Builder(this).setTitle("뭔일 서버 주소").setMessage(msg).setView(in)
+        new AlertDialog.Builder(this).setTitle("소절이 서버 주소").setMessage(msg).setView(in)
                 .setPositiveButton("연결", new DialogInterface.OnClickListener() {
                     @Override
                     public void onClick(DialogInterface d, int w) {
@@ -132,7 +132,7 @@ public class MainActivity extends Activity {
     @Override
     public void onBackPressed() {  // 휴대폰 뒤로 가기 = 브라우저 뒤로 가기 (연락망에서 대화로 돌아오기 포함)
         if (web.canGoBack()) { web.goBack(); return; }
-        new AlertDialog.Builder(this).setTitle("뭔일")
+        new AlertDialog.Builder(this).setTitle("소절이")
                 .setItems(new String[]{"앱 닫기", "서버 주소 바꾸기"}, new DialogInterface.OnClickListener() {
                     @Override
                     public void onClick(DialogInterface d, int i) {

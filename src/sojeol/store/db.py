@@ -10,7 +10,7 @@ CREATE TABLE IF NOT EXISTS USER_PROFILE (
   id INTEGER PRIMARY KEY CHECK (id = 1),
   values_json TEXT DEFAULT '[]',
   followup_enabled INTEGER DEFAULT 1,
-  assistant_name TEXT DEFAULT '뭔일이',
+  assistant_name TEXT DEFAULT '소절이',
   media_save_enabled INTEGER DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS SESSION (
@@ -97,7 +97,7 @@ class DB:
                 for t in ("SESSION", "USER_PROFILE", "ANALYSIS", "CRISIS_EVENT", "OPTION_FEEDBACK")}
         adds = [("SESSION", "opened_at", "TEXT"), ("SESSION", "title_custom", "INTEGER DEFAULT 0"),
                 ("USER_PROFILE", "custom_values_json", "TEXT DEFAULT '[]'"),
-                ("USER_PROFILE", "user_title", "TEXT DEFAULT '사용자님'"),  # v0.6.0: 뭔일이가 사용자를 부르는 호칭
+                ("USER_PROFILE", "user_title", "TEXT DEFAULT '사용자님'"),  # v0.6.0: 소절이가 사용자를 부르는 호칭
                 ("USER_PROFILE", "dev_pw", "TEXT"),  # v0.6.0: 개발자 콘솔 비밀번호 해시, NULL이면 초기값
                 ("ANALYSIS", "emotion_notes_json", "TEXT DEFAULT '{}'"),  # v0.6.0: 감정별 한 줄 설명
                 # v0.7.0: 대화 해석 요약, 추천을 만든 프롬프트 버전(만족도 비교), 위기 종류·오판 신고, 말투·원문 보관 기간

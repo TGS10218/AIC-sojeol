@@ -1,4 +1,4 @@
-﻿# 휴대폰(같은 Wi-Fi)에서 뭔일에 접속하도록 HTTPS로 띄움. 휴대폰 브라우저와 APK 모두 이 서버에 붙음
+﻿# 휴대폰(같은 Wi-Fi)에서 소절이에 접속하도록 HTTPS로 띄움. 휴대폰 브라우저와 APK 모두 이 서버에 붙음
 # 사용: powershell -ExecutionPolicy Bypass -File mobile\serve_lan.ps1
 # 주의: 같은 네트워크의 다른 기기도 이 주소로 들어올 수 있음 (대화 목록 포함). 검토가 끝나면 창을 닫아 끄기
 $ErrorActionPreference = "Stop"

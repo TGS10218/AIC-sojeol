@@ -29,16 +29,16 @@ DIRS = [("내림차순", "desc"), ("오름차순", "asc")]
 DELETE_PHRASE = "삭제하겠습니다"
 VIEWS = [("추천 마인드셋 순위", "r02"), ("멘탈 스테이터스", "r01")]
 HOWTO_STEPS = (
-    '"뭔일있어요?"를 누르면 뭔일이와 대화하는 화면이 열려요.',
+    '"이야기하기"를 누르면 소절이와 대화하는 화면이 열려요.',
     "있었던 일을 글로 적거나, 마이크로 말하거나, 사진·영상을 올려 주세요. 말한 내용은 입력란에 글로 먼저 적히니 고친 뒤 보내면 돼요.",
-    "뭔일이가 빠진 정황을 몇 가지 묻고, 사용자님이 원하는 목표를 한 문장으로 정리해 맞는지 물어요.",
+    "고민을 꺼내면 소절이가 빠진 정황을 몇 가지 묻고, 사용자님이 원하는 목표를 한 문장으로 정리해 맞는지 물어요.",
     '목표가 맞으면 "이제 뭐할까요?"를 누르세요. 보통 1분 안팎이면 추천 마인드셋 순위가 나와요.',
-    "결과에는 서로 다른 방향의 대처행동 3~5개가 순위대로 나오고, 항목마다 마음가짐, 실행 시점, 후회 가능성 점수가 붙어요. 1순위가 뭔일이의 추천이에요. \"순위 기준\"을 누르면 점수 근거가 보이고, 👍·👎·✓해봤어요로 뭔일이에게 알려 줄 수 있어요.",
+    "결과에는 서로 다른 방향의 대처행동 3~5개가 순위대로 나오고, 항목마다 마음가짐, 실행 시점, 후회 가능성 점수가 붙어요. 1순위가 소절이의 추천이에요. \"순위 기준\"을 누르면 점수 근거가 보이고, 👍·👎·✓해봤어요로 소절이에게 알려 줄 수 있어요.",
     "결과가 와닿지 않으면 2순위 바로 아래 버튼으로 같은 대화를 이어 가거나 다른 대화 주제로 넘어가세요.",
     "결과 화면 위쪽 전환 버튼으로 멘탈 스테이터스를 열면 이번 대화로 본 지수 5가지와 감정 비중이 보여요. 진단은 아니에요.",
     '왼쪽 메뉴의 "마음 추이"에서는 지난 7일 동안 대화마다 지수가 어떻게 달라졌는지 그래프로 볼 수 있어요.',
     '지난 대화 주제는 왼쪽 "대화 목록"에서 다시 열고, ⋮ 버튼으로 주제 명을 바꾸거나 지울 수 있어요. 분석을 한 대화에서는 대화창 오른쪽 "추천내역" 탭으로 지난 추천 순위를 다시 볼 수 있어요.',
-    '"설정"에서 뭔일이 이름, 내 호칭, 중시하는 가치, 사후 점검, 원본 저장, 대화 원문 보관 기간을 바꾸고 내 데이터를 내려받을 수 있어요.',
+    '"설정"에서 소절이 이름, 내 호칭, 중시하는 가치, 사후 점검, 원본 저장, 대화 원문 보관 기간을 바꾸고 내 데이터를 내려받을 수 있어요.',
 )
 HOWTO = "<h3 class='ptitle'>이렇게 쓰면 돼요</h3><ol class='howto'>" + "".join(f"<li>{x}</li>" for x in HOWTO_STEPS) + "</ol>"
 VIEW_TITLE = {"r02": "추천 마인드셋 순위", "r01": "멘탈 스테이터스"}
@@ -67,7 +67,7 @@ def _ev(evt, key):
     return (evt._data or {}).get(key) if isinstance(evt._data, dict) else None
 
 
-with gr.Blocks(title=f"뭔일 MVP v{VERSION}") as demo:
+with gr.Blocks(title=f"소절이 v{VERSION}") as demo:
     sid = gr.State()
     pending = gr.State()  # (파일 경로, 앱 촬영 여부)
     fid = gr.State()
@@ -82,7 +82,7 @@ with gr.Blocks(title=f"뭔일 MVP v{VERSION}") as demo:
 
     # --- 사이드바 (SB §1-3) ---
     with gr.Sidebar(label="메뉴"):
-        logo = gr.Button("⌂ 뭔일 Mwonil", elem_classes="logo")  # 누르면 언제나 홈
+        logo = gr.Button("⌂ 소절이 Sojeol", elem_classes="logo")  # 누르면 언제나 홈
         new_btn = gr.Button("새 대화 하기", variant="primary")
         nav_trend = gr.Button("마음 추이", size="sm")
         nav_set = gr.Button("설정", size="sm")
@@ -104,8 +104,8 @@ with gr.Blocks(title=f"뭔일 MVP v{VERSION}") as demo:
         greet = gr.HTML(visible=False)  # 먼저 말 걸기 (FR-CMP-07), 하루 1회
         fup_card = gr.Button(visible=False, variant="secondary")
         with gr.Column(elem_classes="home-wrap"):
-            gr.Markdown("# 뭔일\n인공지능 참견쟁이의 조언을 들어보시겠나요?")
-            start_btn = gr.Button("뭔일있어요?", elem_classes="home-btn")
+            gr.Markdown("# 소절이\n밤마다 노래를 만드는 AI 소절이예요. 오늘 하루 이야기를 들려주세요.")
+            start_btn = gr.Button("이야기하기", elem_classes="home-btn")
             with gr.Row(elem_classes="title-row"):
                 home_title = gr.Textbox(label="내 호칭 (1~10자, 예: 민수님)", max_length=10, scale=4)
                 home_title_save = gr.Button("저장", scale=0, min_width=80)
@@ -118,7 +118,7 @@ with gr.Blocks(title=f"뭔일 MVP v{VERSION}") as demo:
             saving_md = gr.Markdown("", elem_classes="note")
             title_md = gr.Markdown(f"## 대화 · {ctl.assistant_name()}", elem_classes="ptitle")
             end_btn = gr.Button("종료", size="sm", variant="stop", scale=0)  # 분석 없이 홈으로
-        face = gr.HTML(padding=False)  # 뭔일이 반응 상태 (FR-CMP-06)
+        face = gr.HTML(padding=False)  # 소절이 반응 상태 (FR-CMP-06)
         chatbot = gr.HTML(js_on_load=widgets.CHAT_JS, padding=False)  # 말풍선·시각·날짜선·리포트 북마크
         busy = gr.HTML(visible=False)
         goal_btn = gr.Button("이제 뭐할까요?", variant="primary", visible=False)
@@ -211,7 +211,7 @@ with gr.Blocks(title=f"뭔일 MVP v{VERSION}") as demo:
     with gr.Column(visible=False) as set_col:
         gr.Markdown("## 설정", elem_classes="ptitle")
         with gr.Row():
-            name_box = gr.Textbox(label="뭔일이를 다르게 부르실래요? (1~10자)", max_length=10)
+            name_box = gr.Textbox(label="소절이를 다르게 부르실래요? (1~10자)", max_length=10)
             name_save = gr.Button("저장", scale=0)
         with gr.Row():
             title_box = gr.Textbox(label="내 호칭 (1~10자, 예: 민수님)", max_length=10)
@@ -239,7 +239,7 @@ with gr.Blocks(title=f"뭔일 MVP v{VERSION}") as demo:
                 p05_no = gr.Button("저장하지 않기")
         gr.Markdown("대화와 분석 결과는 이 PC에만 저장돼요. 원본은 저장을 켠 경우만 `data/media` 폴더에 저장돼요.",
                     elem_classes="note")
-        gr.Markdown("### 뭔일이가 기억하는 것")
+        gr.Markdown("### 소절이가 기억하는 것")
         rel_md = gr.Markdown(elem_classes="note")  # 관계 단계 (FR-CMP-04)
         mem_toggle = gr.Checkbox(label="기억 사용 (끄면 아래 기억을 대화에 쓰지 않고, 새로 기억하지도 않아요)")
         mem_items = gr.CheckboxGroup([], label="지울 기억을 고르세요 (대화 주제와 분석 결과는 그대로 남아요)")

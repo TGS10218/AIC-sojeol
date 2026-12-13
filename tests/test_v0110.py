@@ -1,4 +1,4 @@
-"""MVP v0.11.0 컴패니언 M1: 뭔일이 정체성 시트(FR-CMP-01)가 사용자에게 말하는 응답 프롬프트에 모두 붙는지."""
+"""MVP v0.11.0 컴패니언 M1: 정체성 시트(FR-CMP-01)가 사용자에게 말하는 응답 프롬프트에 모두 붙는지."""
 from sojeol.analysis import mindset, structurer
 from sojeol.core.models import OptionsOut, StructureOut, TurnReplyOut
 from sojeol.llm import client as llm
@@ -15,14 +15,14 @@ def _capture(monkeypatch, out):
 
 
 def _check(system):
-    assert system.startswith("# 정체성: 멀린")  # 정체성이 맨 앞, 이름 치환됨
+    assert system.startswith("# 정체성: 노을")  # 정체성이 맨 앞, 이름 치환됨
     assert "{assistant_name}" not in system and "사용자님" not in system and "형" in system
     assert "사람인 척하기" in system  # POL §9-4(금지 표현)
 
 
 def test_turn_reply_gets_persona(monkeypatch):
     seen = _capture(monkeypatch, TurnReplyOut(reply="그렇군요.", kind="ask", goal=None, image_caption=None))
-    structurer.reply([("user", "친구랑 싸웠어요")], "멀린", "m", user_title="형")
+    structurer.reply([("user", "친구랑 싸웠어요")], "노을", "m", user_title="형")
     _check(seen[0])
     assert "# 이번 일: 대화 턴 응답" in seen[0]
 
@@ -30,7 +30,7 @@ def test_turn_reply_gets_persona(monkeypatch):
 def test_mindset_gets_persona(monkeypatch):
     seen = _capture(monkeypatch, OptionsOut.model_construct(options=[], uncertainty=""))
     st = StructureOut.model_construct(facts=["싸움"], emotions=["속상함"], issue="연락 여부", goal="화해")
-    mindset.generate(st, [], [], [], "멀린", "m", user_title="형")
+    mindset.generate(st, [], [], [], "노을", "m", user_title="형")
     _check(seen[0])
     assert "# 이번 일: 추천 항목 만들기" in seen[0]
 

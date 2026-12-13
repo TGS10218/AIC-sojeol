@@ -87,6 +87,6 @@ def test_greeting_text_has_no_forbidden_expression():
 
 def test_face_html():
     for m in render.MOOD_LABEL:
-        assert "<svg" in render.face_html(m, "뭔일이") and render.MOOD_LABEL[m] in render.face_html(m, "뭔일이")
-    assert render.face_html(None, "뭔일이") == "" and render.greet_html(None, "뭔일이") == ""
-    assert "&lt;b&gt;" in render.greet_html({"text": "<b>", "mood": "glad"}, "뭔일이")
+        assert "<svg" in render.face_html(m, "소절이") and render.MOOD_LABEL[m] in render.face_html(m, "소절이")
+    assert render.face_html(None, "소절이") == "" and render.greet_html(None, "소절이") == ""
+    assert "&lt;b&gt;" in render.greet_html({"text": "<b>", "mood": "glad"}, "소절이")

@@ -1,6 +1,6 @@
-# 뭔일 모바일 이식 (MVP v0.10.0)
+# 소절이 모바일 이식
 
-- 구조: 뭔일 서버(Gradio, LLM 키, 음성 인식)는 PC에서만 돌고, 휴대폰은 브라우저나 앱(WebView)으로 화면만 엶
+- 구조: 소절이 서버(Gradio, LLM 키, 음성 인식)는 PC에서만 돌고, 휴대폰은 브라우저나 앱(WebView)으로 화면만 엶
 - 화면 기준: 폭 360px × 높이 800px (StatCounter 2026 모바일 해상도 상위, 갤럭시 대부분), 아이폰 390×844도 확인
 - 휴대폰 접속은 HTTPS 필수: 휴대폰 브라우저는 HTTPS에서만 마이크·카메라를 허락함. `serve_lan.ps1`이 자체 서명 인증서를 만들어 씀
 
@@ -61,8 +61,8 @@ uv run --env-file .env python -m sojeol.app
 
 | 파일 | 하는 일 |
 |---|---|
-| `serve_lan.ps1` | 같은 Wi-Fi용 HTTPS로 뭔일 실행, 인증서는 `data/cert/` (git 제외) |
+| `serve_lan.ps1` | 같은 Wi-Fi용 HTTPS로 소절이 실행, 인증서는 `data/cert/` (git 제외) |
 | `android/src/.../MainActivity.java` | WebView 앱 본체 (마이크·카메라 권한, 파일 첨부, 뒤로 가기, 서버 주소 저장) |
 | `android/AndroidManifest.xml` | 앱 이름·권한, 최소 Android 7.0 (API 24) |
-| `android/res/mipmap-*/ic_launcher.png` | 앱 아이콘 (홈의 "뭔일있어요?" 버튼 모양) |
+| `android/res/mipmap-*/ic_launcher.png` | 앱 아이콘 (분리 전 홈 버튼 모양, 소절이용으로 바꿀 예정) |
 | `android/build_apk.ps1` | Gradle 없이 JDK + Android build-tools로 APK 빌드, 내려받은 파일은 체크섬 확인 |

@@ -39,7 +39,7 @@ STAGE_RULE = {
     "familiar": ("\n\n관계 단계: 익숙함. 몇 번 이야기를 나눈 사이입니다. 지난 대화와 분명히 이어지는 이야기일 때만 이미 아는 쟁점·지난 추천을 "
                  "다시 묻지 않고 거기서부터 이어 갑니다. 이어지지 않는 이야기에는 기억을 끌어오지 않습니다."),
     "trust": ("\n\n관계 단계: 신뢰. 추천을 실행해 보고 결과를 알려 준 사이입니다. 지난 대화와 분명히 이어지는 이야기일 때만 사후 점검 결과를 "
-              "이미 아는 사실로 근거 삼아 첫 문장에서 뭔일이의 판단을 먼저 말하고, 그 결과를 다시 묻지 않습니다. "
+              "이미 아는 사실로 근거 삼아 첫 문장에서 당신의 판단을 먼저 말하고, 그 결과를 다시 묻지 않습니다. "
               "예: \"지난번엔 문자로 먼저 말했더니 약속까지 받았죠. 이번엔 날짜를 못 박는 게 맞아요.\""),
 }
 PLAIN_RULE = ("\n\n관계 표현 끔: 관계 단계와 무관하게 반가움, 오랜만 인사, 친한 사이라는 말 없이 담백하게 말합니다 "
@@ -82,7 +82,7 @@ class SessionController:
         return self.db.profile()["assistant_name"]
 
     def user_title(self) -> str:
-        """뭔일이가 사용자를 부르는 호칭 (설정, 기본 "사용자님")."""
+        """소절이가 사용자를 부르는 호칭 (설정, 기본 "사용자님")."""
         return self.db.profile().get("user_title") or "사용자님"
 
     def list_sessions(self, sort: str = "opened", desc: bool | None = None) -> list[tuple]:
@@ -222,7 +222,7 @@ class SessionController:
                         f"사용한 날 {max(c['familiar_days'] - days, 0)}일 더",
                "familiar": f"'신뢰'까지 사후 점검 {max(c['trust_followups'] - fups, 0)}건 더",
                "trust": "가장 깊은 단계예요"}[stage]
-        return (f"지금 관계: **{STAGE_NAME[stage]}** · {nxt}. 단계가 오를수록 뭔일이가 이미 아는 것은 다시 묻지 않고 지난 결과를 근거로 말해요. "
+        return (f"지금 관계: **{STAGE_NAME[stage]}** · {nxt}. 단계가 오를수록 소절이가 이미 아는 것은 다시 묻지 않고 지난 결과를 근거로 말해요. "
                 f"{c['idle_days']}일 동안 대화가 없으면 한 단계 내려가요.")
 
     def _plain(self, sid: str) -> bool:
@@ -337,8 +337,8 @@ class SessionController:
                                                                   "필요하면 진료받는 곳과 상의하도록 안내)" for t in raised]))
         first = self.relationship(sid) == "first"
         when = "사용자님이 먼저 꺼낼 때만" if first else "사용자님이 먼저 꺼내거나 지금 이야기와 분명히 이어질 때만"
-        head = (f"\n\n뭔일이의 기억 ({when} 자연스럽게 한 번 언급합니다. "
-                "매번 언급하지 않고, 기억을 근거로 단정하지 않으며, 기억하는 척 지어내지 않습니다. 추천은 뭔일이가 제안한 것이고 "
+        head = (f"\n\n당신의 기억 ({when} 자연스럽게 한 번 언급합니다. "
+                "매번 언급하지 않고, 기억을 근거로 단정하지 않으며, 기억하는 척 지어내지 않습니다. 추천은 당신이 제안한 것이고 "
                 "사용자님과 함께 만든 것이 아닙니다):\n" + "\n\n".join(out)) if out else ""
         p = None if first else self._promise(sid)
         if p:  # 위 조건부 기억과 달리 이번 첫 답에서 할 일 (약속 기억, CH-01)

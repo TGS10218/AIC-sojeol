@@ -187,7 +187,7 @@ const notify = () => {
   if (!due || !('Notification' in window) || Notification.permission !== 'granted') return;
   const key = 'mw-notified-' + new Date().toDateString();
   if (localStorage.getItem(key)) return;
-  localStorage.setItem(key, '1'); new Notification('뭔일', {body: due});
+  localStorage.setItem(key, '1'); new Notification('소절이', {body: due});
 };
 // 화면이 바뀐 직후 그린 그래프가 예전 폭으로 잘리는 일이 있어, 바뀐 뒤 한 번 다시 맞춤
 const refit = () => setTimeout(() => window.dispatchEvent(new Event('resize')), 400);

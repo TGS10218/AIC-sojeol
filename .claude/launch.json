@@ -4,22 +4,32 @@
     {
       "name": "sojeol",
       "runtimeExecutable": "uv",
-      "runtimeArgs": ["run", "--env-file", ".env", "python", "-m", "sojeol.app"],
+      "runtimeArgs": [
+        "run",
+        "--env-file",
+        ".env",
+        "python",
+        "-m",
+        "sojeol.app"
+      ],
       "port": 7860
     },
     {
       "name": "sojeol-verify",
       "runtimeExecutable": "uv",
-      "runtimeArgs": ["run", "--env-file", ".env", "python", "-m", "sojeol.app"],
-      "env": {"SOJEOL_DB": "data/verify.db", "SOJEOL_PORT": "7861"},
+      "runtimeArgs": [
+        "run",
+        "--env-file",
+        ".env",
+        "python",
+        "-m",
+        "sojeol.app"
+      ],
+      "env": {
+        "SOJEOL_DB": "data/verify.db",
+        "SOJEOL_PORT": "7861"
+      },
       "port": 7861
-    },
-    {
-      "name": "sojeol-artist",
-      "runtimeExecutable": "uv",
-      "runtimeArgs": ["run", "--env-file", ".env", "python", "-m", "sojeol.app"],
-      "env": {"SOJEOL_DB": "data/artist.db", "SOJEOL_PORT": "7862", "SOJEOL_PERSONA": "persona_artist.md"},
-      "port": 7862
     }
   ]
 }

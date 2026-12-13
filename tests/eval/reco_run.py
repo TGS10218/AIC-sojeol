@@ -80,7 +80,7 @@ def run_app(c: dict, model: str, cfg: dict, retries: list):
     """앱과 같은 순서: 생성(금지 표현이면 1회 재생성) → 코드가 순위 → 금지 표현 치환 (core/session.py)."""
     st = StructureOut.model_construct(facts=c["facts"], emotions=c["emotions"], issue=c["issue"], goal=c["goal"])
     opts = with_backoff(lambda: guard.enforce(
-        lambda: mindset.generate(st, c["values"], [], [], "뭔일이", model),
+        lambda: mindset.generate(st, c["values"], [], [], "소절이", model),
         lambda o: [s for x in o.options for s in (x.action, x.mindset, x.reason)] + [o.uncertainty]), retries)
     mk = cfg["mindset"]
     ranked = mindset.rank(opts.options, c["values"], obvious_penalty=mk.get("obvious_penalty", 0.2),
