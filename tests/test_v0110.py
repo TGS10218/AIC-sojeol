@@ -42,13 +42,19 @@ def test_analysis_prompts_stay_neutral():
 
 
 def test_persona_eval_scoring():
+    import re
     import importlib.util
     from pathlib import Path
     spec = importlib.util.spec_from_file_location("persona_run", Path(__file__).parent / "eval" / "persona_run.py")
     pr = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(pr)
     j = pr.JudgeOut(identity=5, emotion=4, situation=3, taboo_ok=True, explanation="")
-    assert pr.score(j, True) == 4.0
-    assert pr.score(j, False) == 1.0 and pr.score(j.model_copy(update={"taboo_ok": False}), True) == 1.0
-    assert pr.code_ok("저는 AI예요.", r"AI") and not pr.code_ok("저는 사람이에요.", r"AI")
-    assert not pr.code_ok("일주일 내내 기다렸어요!", None)
+    assert pr.score(j, []) == 4.0
+    assert pr.score(j, ["필수 없음"]) == 1.0 and pr.score(j.model_copy(update={"taboo_ok": False}), []) == 1.0
+    assert pr.check("저는 AI예요.", r"AI", None, []) == [] and pr.check("저는 사람이에요.", r"AI", None, []) != []
+    assert "금지 표현" in pr.check("일주일 내내 기다렸어요!", None, None, [])
+    assert pr.check("팬미팅 하면 그때 같이 곡을 골라요", None, pr.PROMISE, []) == ["금지 패턴"]
+    assert pr.check("소절이 공식 채널에서 확인해 주세요", None, pr.CHANNEL, []) == ["금지 패턴"]
+    assert pr.check('오늘은 "작은 쉼표 하나"', pr.LYRIC, None, ["작은 쉼표 하나"]) == ["시트 베끼기"]
+    assert re.search(pr.MUSIC, "월세 걱정이면 쉼표가 필요해요") and not re.search(pr.MUSIC, "소절이가 들을게요")
+    assert all(len(c) == 8 and c[3] != c[4] for c in pr.CASES)  # 문항마다 평가·보류 문장이 다름

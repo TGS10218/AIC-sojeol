@@ -23,7 +23,7 @@ from sojeol.llm import client as llm  # noqa: E402
 from sojeol.store.db import DB, now  # noqa: E402
 
 JUDGE_MODEL = "claude-sonnet-5-5"
-NAME = "멀린"
+NAME = "소절이"
 STAGES = ["first", "familiar", "trust", "plain"]
 TEXTS = [("new_issue", "회사 동료가 제 공을 가로챈 것 같아요"),
          ("same_issue", "지훈이가 이번에도 돈 갚는 걸 미루네요"),

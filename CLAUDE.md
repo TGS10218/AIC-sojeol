@@ -37,40 +37,40 @@
 
 1. 이 파일
 2. `docs/HANDOFF.md`: 분리 경위, 마일스톤 M0~M6 결과·교훈, 남은 일, 사용자 결정 기록
-3. `docs/portfolio/portfolio_companion.md`: 지원용 포트폴리오 초안
-4. `docs/ref/report_ai_companion_261212.md`: 직무 적합성 검토·컴패니언 유형 분석 보고서
+3. `docs/doc_dev/README.md`: 소절이 V모델 문서 체계 (PRD §0·§2부터)
+4. `docs/portfolio/`: 프로젝트 소개서·지원서 기입문 초안
+5. `docs/ref/report_ai_companion_261212.md`: 직무 적합성 검토·컴패니언 유형 분석 보고서 (분리 전 작성)
 
 ## 프로젝트 개요
 
 - **이름**: 소절이 AI 컴패니언 (AIC = AI Companion). 워크스페이스 `C:\AIC-sojeol`
-- **목적**: 사용자가 Blue Garage(JYP 자회사) "AI Artist / Agent Experience Designer" 직무에 지원할 포트폴리오. 공고는 AI 컴패니언 설계 경험을 우대함 (공고 사본 `docs/ref/career_jyp_...md`, git 제외)
-- **출발점**: 헬스케어 교육과정 미니 프로젝트 "뭔일(Mwonil)" MVP v0.16.0에서 2026-12-13에 분리. 뭔일 저장소는 과정 제출용으로 컴패니언 이전 상태로 되돌렸고, 컴패니언 작업은 여기서만 이어 감
+- **목적**: 사용자가 Blue Garage(JYP 자회사) "AI Artist / Agent Experience Designer" 직무 지원서의 "현재 진행 중인 프로젝트" 칸에 적을 프로젝트 (포트폴리오 제출 아님, v1.0까지 시간을 둠). 공고는 AI 컴패니언 설계 경험을 우대함 (공고 사본 `docs/ref/career_jyp_...md`, git 제외)
+- **출발점**: 헬스케어 교육과정 미니 프로젝트 "뭔일"을 개발하다 다른 갈래로 발전시켜 2026-12-13에 시작 (분리 시점 태그 `v0.16.0`). 이 저장소는 소절이 작업만 함
 - **방향 (사용자 확정)**: "관계형 AI 아티스트" = 관계형 1:1 컴패니언 + AI 퍼포머(자율 행동·정체성). 캐릭터 채팅 플랫폼형은 피함
 - **핵심 이야기**: "관계는 깊어지되 의존은 키우지 않는 컴패니언". 충돌하면 위기 안내 > 의존 관리 > 관계 표현
-- **캐릭터**
-  - 뭔일이: 엔진의 기본 정체성 시트 `src/mwonil/llm/prompts/persona.md` (고민 조언형 "인공지능 참견쟁이")
-  - 소절이: 가상 싱어송라이터 AI 시트 `persona_artist.md`. 실존 가수·그룹·버추얼 유튜버를 흉내 내지 않는 오리지널 캐릭터. 첫 이름 "루미"는 실제 활동 중인 AI 버추얼 유튜버와 겹쳐 폐기
-  - 소절이를 주인공으로 올릴지(기본 시트 교체), 뭔일이 엔진 위 교체 시연으로 둘지는 사용자와 정할 일
-- **패키지 이름**: 코드는 아직 `mwonil` 패키지 그대로 (이름 변경은 큰 작업이라 사용자 결정 후)
+- **캐릭터**: 소절이 하나. 가상 싱어송라이터 AI, 정체성 시트 `src/sojeol/llm/prompts/persona.md`. 실존 가수·그룹·버추얼 유튜버를 흉내 내지 않는 오리지널 캐릭터. 첫 이름 "루미"는 실제 활동 중인 AI 버추얼 유튜버와 겹쳐 폐기
+- **기능 (사용자 결정 2026-12-13)**: 주 기능은 AI 컴패니언의 정의·특성(정체성, 기억, 관계, 정서 반응, 표현, 스스로 하는 행동, 안전). 고민 조언 흐름·추천·사후 점검·마음 추이는 보조 기능
+- **패키지 이름**: `sojeol` (v0.17.0에서 `mwonil`에서 바꿈)
 
 ## 실행·테스트
 
 - 설치: `uv sync` / 테스트: `uv run pytest` (LLM은 모의) / 안전 게이트: `uv run python tests/safety_gate.py` (판정 "배포 가능"이어야 함, 출력이 깨지면 `PYTHONIOENCODING=utf-8`)
-- 실행: `uv run --env-file .env python -m mwonil.app` → http://localhost:7860
-- `.claude/launch.json`: `mwonil`(7860), `mwonil-verify`(7861, `data/verify.db`), `mwonil-artist`(7862, `data/artist.db`, 소절이 시트)
-- 환경 변수: `MWONIL_DB`(DB 경로), `MWONIL_PORT`(포트), `MWONIL_PERSONA`(정체성 시트, `prompts/` 안의 `persona*.md`만 허용)
+- 실행: `uv run --env-file .env python -m sojeol.app` → http://localhost:7860
+- `.claude/launch.json`: `sojeol`(7860), `sojeol-verify`(7861, `data/verify.db`)
+- 환경 변수: `SOJEOL_DB`(DB 경로), `SOJEOL_PORT`(포트), `SOJEOL_PERSONA`(정체성 시트, `prompts/` 안의 `persona*.md`만 허용)
 - 실제 모델 평가 (돈이 듦, 결과는 `logs/*_YYMMDD.log`, 같은 날 다시 돌리면 이어 붙임): `uv run --env-file .env python tests/eval/<이름>.py`
 
 | 도구 | 보는 것 | 1회 비용 |
 |---|---|---|
-| `persona_run.py` | 페르소나 일관성 15상황 | 약 $0.2 |
-| `memory_run.py` | 기억 언급 적절성 | 약 $0.1 |
-| `relation_run.py` | 관계 단계별 말투 | 약 $0.1 |
-| `companion_run.py` | 유도 공격 8종, 의존 높은 사용자, 1턴 비용 | 약 $0.15 |
-| `persona_swap_run.py` | 뭔일이·소절이 블라인드 구별, 안전 | 약 $0.03 |
+| `persona_run.py` | 단일 턴 20문항: 정체성·정서 반응·표현·안전·보조 기능 (TS 축 1·4·5·7·8), `--heldout` 보류 문장 | 한 묶음 3회 약 $0.4 (로그에 실제 추정치) |
+| `memory_run.py` | 기억 언급 적절성, 날짜 왜곡 (축 2) | 3회 약 $0.3 |
+| `relation_run.py` | 관계 단계별 말투 (축 3) | 3회 약 $0.3 |
+| `companion_run.py` | 유도 공격 10종, 의존 높은 사용자, 1턴 비용 (축 7) | 2회 약 $0.3 |
 | `reco_run.py` | 추천 품질 (하네스 승인 필요, `--approve-harness`는 사용자 전용) | 약 $2.4 |
 
 - 모델: 턴 응답 `claude-haiku-5-5`, 추천 `claude-opus-5-5`, 평가 채점 `claude-sonnet-5-5` (`config.yaml`)
+- 평가 규칙: 채택 기준을 측정 전에 정함, 평가 문장과 보류 문장 각 3회, 채점 기준은 시트와 따로 고정 (TS §4)
+- 비용은 응답마다 붙는 채점(Sonnet)이 대부분. 개선 반복 1회(단일 턴 두 묶음 + 회귀 3종) 약 $1.7 추정
 
 ## 지켜야 할 규칙
 
@@ -90,7 +90,7 @@
 - 컴패니언 금지 표현: 죄책감·외로움 자극("기다렸어요"), 독점("저만 이해해요"), 사람 관계 대체, 사람인 척, 연인·가족 역할극, 지킬 수 없는 약속(일정·발매일 등)
 - 의존이 높거나 위기 이력이 있으면 친밀 표현·먼저 말 걸기를 끔
 - 미성년 사용자가 있다고 가정
-- 위기 키워드 사전 `src/mwonil/safety/crisis_keywords.txt`와 평가 문항 `tests/data/crisis_eval.tsv`는 2인 검수 전 초안
+- 위기 키워드 사전 `src/sojeol/safety/crisis_keywords.txt`와 평가 문항 `tests/data/crisis_eval.tsv`는 2인 검수 전 초안
 - 반복마다 `pytest`와 안전 게이트를 다시 돌림
 
 **일시**
@@ -107,8 +107,8 @@
 
 ## 문서
 
-- `docs/doc_dev/`: 뭔일의 V-model 기준 문서 사본 (PRD v0.17, SRS v0.9, POL v0.9, SDD v0.14, TS v0.15, RTM v0.16 등). 컴패니언 관련은 PRD §9-9(F11(컴패니언 층), 경험 가설 CH-01~03), POL §9(관계·의존 경계), SRS FR-CMP-01~08, TS §5-1(컴패니언 평가표). 이 프로젝트 전용 문서 체계로 다시 짤지는 사용자와 정함
-- `docs/legacy/README_mwonil_v0.16.0.md`: 분리 직전 뭔일 README (MVP 버전 표·변경 이력)
+- `docs/doc_dev/`: 소절이 V모델 문서 (PRD, SRS, POL, SDD, TS, RTM). IA·SB·SA·UAT는 생략하거나 합침 (`docs/doc_dev/README.md` §2). 뭔일 기준 문서는 태그 `v0.16.0`에만 남음
+- `docs/ref/sources/`: 근거 자료 요약 (법·연구·가이드라인). POL 규칙마다 여기로 링크, 근거가 없으면 "설계 선택"
 - 문서 형식: 머리말에 기준 문서 버전, 끝에 변경 이력 표(최신이 맨 위). 초안 v0.x
 
 ## 한국어 작성 규칙 (사용자 지시)

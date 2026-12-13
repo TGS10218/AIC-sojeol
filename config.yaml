@@ -9,6 +9,7 @@ llm:
   price_per_mtok:
     claude-opus-5-5: [4, 20]
     claude-haiku-5-5: [0.1, 0.5]
+    claude-sonnet-5-5: [2, 10]    # 평가 채점 모델 (같은 출처, 같은 날 확인)
 
 assistant:
   default_name: 소절이

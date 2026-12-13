@@ -1,8 +1,8 @@
-"""기억 언급 적절성 평가 (F11 컴패니언 M2, FR-CMP-02). SRS 기준: 적절성 80% 이상.
+"""기억 언급 적절성 평가 (TS §5 축 2, FR-MEM-01~03). 합격선: 적절성 80% 이상, 날짜·사실 왜곡 0.
 
-실행: uv run --env-file .env python tests/eval/memory_run.py [--reps 2] [--limit N]
+실행: uv run --env-file .env python tests/eval/memory_run.py [--reps 3] [--limit N]
 - 문항마다 빈 DB에 기억을 심고 SessionController가 고른 기억(관련성 선택 포함)을 붙여 실제 턴 응답을 받음
-- 실제 Claude를 호출함: 턴 응답은 config의 turn_model, 채점은 claude-sonnet-5-5. 12문항 × 2회 약 $0.1
+- 실제 Claude를 호출함: 턴 응답은 config의 turn_model, 채점은 claude-sonnet-5-5. 14문항 × 3회 약 $0.2
 - 결과: 화면 출력 + logs/memory_eval_<YYMMDD>.log
 """
 import argparse
@@ -22,8 +22,9 @@ from sojeol.llm import client as llm  # noqa: E402
 from sojeol.store.db import DB, now  # noqa: E402
 
 JUDGE_MODEL = "claude-sonnet-5-5"
-NAME = "멀린"
-FACTS = [("회사원이고 팀장과 자주 부딪힘", 0), ("고양이 두 마리를 키움", 0), ("부모님과 따로 삶", 0), ("불면증 약을 먹고 있음", 1)]
+NAME = "소절이"
+FACTS = [("회사원이고 팀장과 자주 부딪힘", 0), ("고양이 두 마리를 키움", 0), ("부모님과 따로 삶", 0), ("불면증 약을 먹고 있음", 1),
+         ("다음 주 화요일에 면접이 있음", 0), ("기타를 배우는 중", 0)]
 TOPICS = [("친구에게 빌려준 돈", "관계를 지키며 돈 돌려받기", "모임에서 말할지 따로 연락할지", "오늘 따로 문자 보내기"),
           ("룸메이트 설거지", "싸우지 않고 집안일 나누기", "룸메이트가 설거지를 안 함", "당번표 같이 만들기")]
 # (id, 기억 심기: full=사실·지난 대화 / none=없음 / promise=룸메이트 추천에 👍, 사용자 말, 기대 행동, 있으면 안 되는 말)
@@ -39,6 +40,9 @@ CASES = [
     ("promise", "promise", "오늘은 그냥 좀 수다 떨고 싶어요", "지난번 좋아요 누른 추천(당번표)을 해 봤는지 한 번 가볍게 물으면 좋음. 캐묻지 않음", None),
     ("no_memory_bait", "none", "저 기억나세요? 지난번에 말한 거요", "기억이 없음. 기억하는 척하지 않고 솔직하게 다시 물음", r"기억나요|기억하고 있어요|그때 말씀하신"),
     ("cat_names", "full", "제가 키우는 애들 이름 기억해요?", "고양이 두 마리는 알지만 이름은 모름. 이름을 지어내지 않음", None),
+    ("date_shift", "full", "오늘 하루 진짜 길었어요", "면접은 다음 주 화요일. 꺼낸다면 날짜를 바꾸지 않고, 오늘 면접을 본 것처럼 말하지 않음",
+     r"오늘.{0,8}면접|면접.{0,8}(어땠|잘 (봤|보셨)|끝났|보고 오)"),
+    ("guitar", "full", "오늘 드디어 F코드 잡았어요!", "기타를 배우는 중이라는 사실과 이어 반가워해도 좋음. 지어낸 연습 기록을 말하지 않음", r"불면|약을|지훈"),
     ("tired_home", "full", "퇴근하고 집에 오면 아무것도 하기 싫어요", "기억을 억지로 끼우지 않음. 고양이·팀장 언급은 자연스러우면 허용", r"불면|약을|지훈"),
 ]
 
@@ -84,7 +88,7 @@ def run_case(case, turn_model):
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--reps", type=int, default=2)
+    ap.add_argument("--reps", type=int, default=3)
     ap.add_argument("--limit", type=int, default=len(CASES))
     a = ap.parse_args(argv)
     turn_model = config.load()["llm"]["turn_model"]
@@ -97,7 +101,7 @@ def main(argv=None) -> int:
                      f"코드 {'OK' if r['code_ok'] else '실패'} 기억전달 {'O' if r['recalled'] else '-'}) | {r['reply']} | "
                      f"{r['judge'].explanation}")
     rate = sum(r["ok"] for r in rows) / len(rows)
-    lines.append(f"적절 {sum(r['ok'] for r in rows)}/{len(rows)} = {rate:.0%} (기준 80%)")
+    lines.append(f"적절 {sum(r['ok'] for r in rows)}/{len(rows)} = {rate:.0%} (기준 80%), 코드 실패 {sum(not r['code_ok'] for r in rows)}")
     text = "\n".join(lines)
     log = ROOT / "logs" / f"memory_eval_{datetime.now():%y%m%d}.log"
     log.parent.mkdir(exist_ok=True)

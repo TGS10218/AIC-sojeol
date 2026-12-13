@@ -13,7 +13,7 @@ if (!CHROME) { console.error('Chrome이나 Edge를 찾지 못함'); process.exit
 const want = process.argv.slice(2).map(s => s.toUpperCase());
 
 const docs = fs.readdirSync(ROOT).filter(d => /^\d\d\./.test(d))
-  .map(d => ({ id: d.slice(3), dir: path.join(ROOT, d), file: path.join(ROOT, d, `${d.slice(3)}_MPj-01.md`) }))
+  .map(d => ({ id: d.slice(3), dir: path.join(ROOT, d), file: path.join(ROOT, d, `${d.slice(3)}_sojeol.md`) }))
   .filter(d => fs.existsSync(d.file) && (!want.length || want.includes(d.id)));
 
 const css = `body{font-family:"Noto Sans KR",sans-serif;font-size:10.5pt;line-height:1.6;color:#1f2433;max-width:180mm;margin:0 auto}
@@ -28,7 +28,7 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'mpj-export-'));
 for (const d of docs) {
   const md = fs.readFileSync(d.file, 'utf8');
   const html = `<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8">
-<base href="${'file:///' + d.dir.replace(/\\/g, '/') + '/'}"><title>${d.id}_MPj-01</title><style>${css}</style>
+<base href="${'file:///' + d.dir.replace(/\\/g, '/') + '/'}"><title>${d.id}_sojeol</title><style>${css}</style>
 <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.min.js"></script></head><body>
 <script id="src" type="text/plain">${md.replace(/<\/script/gi, '<\\/script')}</script><main id="doc"></main>
@@ -39,7 +39,7 @@ document.getElementById('doc').innerHTML = marked.parse(document.getElementById(
 mermaid.initialize({ startOnLoad: false, theme: 'default' }); mermaid.run();
 </script></body></html>`;
   const h = path.join(tmp, d.id + '.html'); fs.writeFileSync(h, html);
-  const pdf = path.join(OUT, `${d.id}_MPj-01.pdf`);
+  const pdf = path.join(OUT, `${d.id}_sojeol.pdf`);
   execFileSync(CHROME, ['--headless=new', '--disable-gpu', '--allow-file-access-from-files', '--no-pdf-header-footer',
     '--virtual-time-budget=15000', `--print-to-pdf=${pdf}`, 'file:///' + h.replace(/\\/g, '/')], { stdio: 'ignore' });
   console.log('ok', path.relative(process.cwd(), pdf), Math.round(fs.statSync(pdf).size / 1024) + 'KB');
