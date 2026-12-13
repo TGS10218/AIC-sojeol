@@ -1,7 +1,7 @@
 """사후 점검 예약·조회·기록·취소 (POL §4-2, SDD §3-5)."""
 from datetime import datetime, timedelta
 
-from mwonil.store.db import DB
+from sojeol.store.db import DB
 
 DAYS = {"low": [7], "mid": [3, 7], "high": [3, 7]}
 

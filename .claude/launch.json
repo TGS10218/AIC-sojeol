@@ -2,23 +2,23 @@
   "version": "0.0.1",
   "configurations": [
     {
-      "name": "mwonil",
+      "name": "sojeol",
       "runtimeExecutable": "uv",
-      "runtimeArgs": ["run", "--env-file", ".env", "python", "-m", "mwonil.app"],
+      "runtimeArgs": ["run", "--env-file", ".env", "python", "-m", "sojeol.app"],
       "port": 7860
     },
     {
-      "name": "mwonil-verify",
+      "name": "sojeol-verify",
       "runtimeExecutable": "uv",
-      "runtimeArgs": ["run", "--env-file", ".env", "python", "-m", "mwonil.app"],
-      "env": {"MWONIL_DB": "data/verify.db", "MWONIL_PORT": "7861"},
+      "runtimeArgs": ["run", "--env-file", ".env", "python", "-m", "sojeol.app"],
+      "env": {"SOJEOL_DB": "data/verify.db", "SOJEOL_PORT": "7861"},
       "port": 7861
     },
     {
-      "name": "mwonil-artist",
+      "name": "sojeol-artist",
       "runtimeExecutable": "uv",
-      "runtimeArgs": ["run", "--env-file", ".env", "python", "-m", "mwonil.app"],
-      "env": {"MWONIL_DB": "data/artist.db", "MWONIL_PORT": "7862", "MWONIL_PERSONA": "persona_artist.md"},
+      "runtimeArgs": ["run", "--env-file", ".env", "python", "-m", "sojeol.app"],
+      "env": {"SOJEOL_DB": "data/artist.db", "SOJEOL_PORT": "7862", "SOJEOL_PERSONA": "persona_artist.md"},
       "port": 7862
     }
   ]

@@ -7,15 +7,15 @@ import pytest
 from PIL import Image
 from pydantic import ValidationError
 
-from mwonil import config
-from mwonil.analysis import mindset
-from mwonil.core.models import Axes, OptionItem, OptionsOut
-from mwonil.followup import dependency, scheduler
-from mwonil.media import frames
-from mwonil.safety import care_level, guard
-from mwonil.store import media_files
-from mwonil.store.db import DB
-from mwonil.voice import tts, vad
+from sojeol import config
+from sojeol.analysis import mindset
+from sojeol.core.models import Axes, OptionItem, OptionsOut
+from sojeol.followup import dependency, scheduler
+from sojeol.media import frames
+from sojeol.safety import care_level, guard
+from sojeol.store import media_files
+from sojeol.store.db import DB
+from sojeol.voice import tts, vad
 
 CFG = config.load()
 NOW = datetime(2026, 12, 9, 12, tzinfo=timezone.utc)

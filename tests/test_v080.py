@@ -1,5 +1,5 @@
 """MVP v0.8.0: KST 날짜, 바꾼 이름의 조사, 원문 삭제 뒤 턴 번호, 감정 분포 전체 표시."""
-from mwonil.ui import render, widgets
+from sojeol.ui import render, widgets
 from test_integration import NOW, make, talk  # noqa: F401 (fixture)
 
 

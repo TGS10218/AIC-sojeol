@@ -5,12 +5,12 @@ import numpy as np
 import pytest
 from PIL import Image
 
-from mwonil import config
-from mwonil.core.models import CrisisOut, MemoryFact, MemoryOut, OptionsOut, StructureOut, TurnReplyOut
-from mwonil.core.session import SessionController
-from mwonil.llm import client as llm
-from mwonil.store.db import DB
-from mwonil.voice import stt
+from sojeol import config
+from sojeol.core.models import CrisisOut, MemoryFact, MemoryOut, OptionsOut, StructureOut, TurnReplyOut
+from sojeol.core.session import SessionController
+from sojeol.llm import client as llm
+from sojeol.store.db import DB
+from sojeol.voice import stt
 
 CFG = config.load()
 NOW = datetime(2026, 12, 9, 12, tzinfo=timezone.utc)
@@ -111,7 +111,7 @@ def test_it_06_07_followup_on_off(make):
 
 
 def test_it_08_past_followup_in_prompt(make):
-    from mwonil.followup import scheduler
+    from sojeol.followup import scheduler
     ctl, db, fake = make()
     ctl.end(talk(ctl, 1), NOW)
     fid = db.con.execute("SELECT id FROM FOLLOWUP LIMIT 1").fetchone()[0]
@@ -269,9 +269,9 @@ def test_resume_after_crisis_then_analyze(make):
 
 def test_logs_routed_by_area_and_nature(tmp_path):
     import logging
-    from mwonil import logs
+    from sojeol import logs
     h = logs.DailyRouter(tmp_path)
-    for name, lvl in (("mwonil.voice.stt", logging.WARNING), ("mwonil.llm.client", logging.ERROR), ("httpx", logging.INFO)):
+    for name, lvl in (("sojeol.voice.stt", logging.WARNING), ("sojeol.llm.client", logging.ERROR), ("httpx", logging.INFO)):
         h.handle(logging.LogRecord(name, lvl, __file__, 1, "x", None, None))
     day = next(tmp_path.iterdir())
     assert day.name.startswith("log_") and sorted(p.name for p in day.iterdir()) == [
@@ -283,7 +283,7 @@ def test_logs_routed_by_area_and_nature(tmp_path):
 def test_llm_schemas_have_no_empty_objects():
     """구조화 출력은 객체에 additionalProperties: false를 강제함. dict 필드는 늘 {}가 되므로 금지."""
     from anthropic.lib._parse._transform import transform_schema
-    from mwonil.core.models import OptionsOut
+    from sojeol.core.models import OptionsOut
 
     def walk(n):
         if isinstance(n, dict):
@@ -327,8 +327,8 @@ def test_custom_value_tags(make):
 
 
 def test_new_preset_value_boosts_axis():
-    from mwonil.analysis import mindset
-    from mwonil.core.models import Axes
+    from sojeol.analysis import mindset
+    from sojeol.core.models import Axes
     ax = Axes(reversibility=1, relationship=5, long_term=1, feasibility=1, value_fit=1)
     assert mindset.score(ax, ["가족"])[0] < mindset.score(ax, [])[0] == mindset.score(ax, ["직접태그"])[0]
 
@@ -342,14 +342,14 @@ def test_reopen_keeps_goal_button(make):
 
 
 def test_trim_ai_like_opener():
-    from mwonil.analysis.structurer import trim_opener
+    from sojeol.analysis.structurer import trim_opener
     assert trim_opener("사용자님, 돈도 못 받으니 정말 속상하셨겠어요. 증거는 남아 있어요?") == "증거는 남아 있어요?"
     assert trim_opener("사용자님, 정말 힘드셨겠어요.") == "정말 힘드셨겠어요."
     assert trim_opener("3개월이면 길죠. 증거 있어요?") == "3개월이면 길죠. 증거 있어요?"
 
 
 def test_trend_one_point_per_session(make):
-    from mwonil.ui import render
+    from sojeol.ui import render
     ctl, _, _ = make()
     for _ in range(2):
         s = talk(ctl, 1)
@@ -363,8 +363,8 @@ def test_trend_one_point_per_session(make):
 
 def test_report_bookmark_per_round(make):
     """분석할 때마다 대화창에 리포트 안내가 남고, n번째 안내가 n회차 리포트를 다시 엶 (MVP v0.5.0)."""
-    from mwonil.core.models import MSG_REPORT
-    from mwonil.ui import widgets
+    from sojeol.core.models import MSG_REPORT
+    from sojeol.ui import widgets
     ctl, _, _ = make()
     sid = talk(ctl, 1)
     ctl.end(sid, NOW)
@@ -406,7 +406,7 @@ def test_user_title_goes_into_prompts(make):
     ctl.update_settings(user_title="형")
     sid = talk(ctl, 1)
     seen = []
-    import mwonil.analysis.structurer as st
+    import sojeol.analysis.structurer as st
     orig = st.llm.complete_json
     st.llm.complete_json = lambda **kw: (seen.append(kw["system"]) if kw["schema"].__name__ == "TurnReplyOut" else None,
                                          orig(**kw))[1]

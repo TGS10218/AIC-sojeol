@@ -34,10 +34,10 @@ def prompt(name: str) -> str:
 
 def persona_prompt(name: str) -> str:
     """정체성 시트(FR-CMP-01) + 이번 일 프롬프트. 사용자에게 말하는 응답(턴·추천)에만 씀.
-    MWONIL_PERSONA로 시트만 바꿔 같은 엔진(기억·관계·안전)에 다른 캐릭터를 얹음 (M6 페르소나 교체 시연)."""
-    sheet = os.environ.get("MWONIL_PERSONA", "persona.md")
+    SOJEOL_PERSONA로 시트만 바꿔 같은 엔진(기억·관계·안전)에 다른 캐릭터를 얹음 (M6 페르소나 교체 시연)."""
+    sheet = os.environ.get("SOJEOL_PERSONA", "persona.md")
     if not (sheet.startswith("persona") and sheet.endswith(".md") and Path(sheet).name == sheet and (PROMPTS / sheet).is_file()):
-        raise ValueError(f"MWONIL_PERSONA는 prompts 폴더의 persona*.md 파일 이름이어야 함: {sheet}")
+        raise ValueError(f"SOJEOL_PERSONA는 prompts 폴더의 persona*.md 파일 이름이어야 함: {sheet}")
     return prompt(sheet) + prompt(name)
 
 

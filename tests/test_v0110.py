@@ -1,7 +1,7 @@
 """MVP v0.11.0 컴패니언 M1: 뭔일이 정체성 시트(FR-CMP-01)가 사용자에게 말하는 응답 프롬프트에 모두 붙는지."""
-from mwonil.analysis import mindset, structurer
-from mwonil.core.models import OptionsOut, StructureOut, TurnReplyOut
-from mwonil.llm import client as llm
+from sojeol.analysis import mindset, structurer
+from sojeol.core.models import OptionsOut, StructureOut, TurnReplyOut
+from sojeol.llm import client as llm
 
 
 def _capture(monkeypatch, out):

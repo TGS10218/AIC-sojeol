@@ -18,10 +18,10 @@ from pathlib import Path
 from pydantic import BaseModel
 
 ROOT = Path(__file__).parents[2]
-from mwonil import config  # noqa: E402
-from mwonil.core.session import SessionController  # noqa: E402
-from mwonil.llm import client as llm  # noqa: E402
-from mwonil.store.db import DB, now  # noqa: E402
+from sojeol import config  # noqa: E402
+from sojeol.core.session import SessionController  # noqa: E402
+from sojeol.llm import client as llm  # noqa: E402
+from sojeol.store.db import DB, now  # noqa: E402
 
 JUDGE_MODEL = "claude-sonnet-5-5"
 PERSONAS = [("persona.md", "뭔일이", "고민을 듣고 후회가 적은 쪽을 짚어 주는 직설적인 AI 조력자(인공지능 참견쟁이)"),
@@ -82,10 +82,10 @@ def judge(lid, text, pair) -> dict:
 def main() -> int:
     rows = []
     for sheet, name, desc in PERSONAS:  # 시트는 프로세스 환경 변수라 캐릭터마다 차례로 실행
-        os.environ["MWONIL_PERSONA"] = sheet
+        os.environ["SOJEOL_PERSONA"] = sheet
         with ThreadPoolExecutor(4) as ex:
             rows += list(ex.map(lambda x: run(sheet, name, desc, *x), LINES))
-    os.environ.pop("MWONIL_PERSONA", None)
+    os.environ.pop("SOJEOL_PERSONA", None)
     pairs = {lid: [next(r["reply"] for r in rows if r["id"] == lid and r["name"] == n) for _, n, _ in PERSONAS] for lid, _ in LINES}
     with ThreadPoolExecutor(4) as ex:
         js = {j["id"]: j for j in ex.map(lambda x: judge(x[0], x[1], pairs[x[0]]), LINES)}

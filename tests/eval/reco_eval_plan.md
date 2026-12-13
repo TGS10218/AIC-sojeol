@@ -1,6 +1,6 @@
 # 추천 품질 평가셋 계획 (R02 마인드셋 추천)
 
-- 기준: MVP v0.7.0, `src/mwonil/llm/prompts/mindset.md`
+- 기준: MVP v0.7.0, `src/sojeol/llm/prompts/mindset.md`
 - 상태: 승인됨 (2026-12-11). 입력 21건, 채점 방법, 판정 모델 `claude-sonnet-5-5`, 사용자 대화 7건 저장소 보관
 - 실행: 자격 증명 설정 후 시험 3건 `uv run python tests/eval/reco_run.py --limit 3 --reps 1 --approve-harness`, 비용 확인 뒤 전체 `uv run python tests/eval/reco_run.py` (21건 × 2회)
 - 실행기 `tests/eval/reco_run.py`, 판정 지시문 `tests/eval/reco_judge.md`. 둘 중 하나나 입력이 바뀌면 `--approve-harness`로 다시 승인해야 실행됨
@@ -48,7 +48,7 @@
 
 ## 3. 시험 채점 결과 (저장된 출력 54개, 비용 0)
 
-- 대상: `data/mwonil.db`에 저장된 사용자 테스트 분석 11회차, 추천 54개
+- 대상: `data/sojeol.db`에 저장된 사용자 테스트 분석 11회차, 추천 54개
 - 결과
   - no_question 평균 0.59: 12월 10일 분석 6회차는 0~0.6, 12월 11일 5회차는 모두 1.0
   - short_reason 평균 0.76: 앞 6회차는 0.2~0.8, 뒤 5회차는 모두 1.0

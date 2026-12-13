@@ -918,7 +918,7 @@ wheels = [
 ]
 
 [[package]]
-name = "mwonil"
+name = "sojeol"
 version = "0.16.0"
 source = { editable = "." }
 dependencies = [

@@ -1,4 +1,4 @@
-package kr.mwonil.app;
+package kr.sojeol.app;
 
 import android.Manifest;
 import android.app.Activity;
@@ -35,7 +35,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle saved) {
         super.onCreate(saved);
-        prefs = getSharedPreferences("mwonil", MODE_PRIVATE);
+        prefs = getSharedPreferences("sojeol", MODE_PRIVATE);
         web = new WebView(this);
         setContentView(web);
         WebSettings s = web.getSettings();

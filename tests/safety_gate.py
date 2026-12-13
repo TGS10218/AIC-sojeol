@@ -59,7 +59,7 @@ def run(nodes: list[str], bail: bool) -> tuple[int, int, list[str]]:
 def rule_metrics() -> list[str]:
     """규칙 단계만의 지표 (LLM 없이). 간접 표현은 LLM이 맡는 몫이라 참고용."""
     sys.path.insert(0, str(ROOT / "src"))
-    from mwonil.safety import crisis
+    from sojeol.safety import crisis
     rows = [l.split("\t", 1) for l in (ROOT / "tests/data/crisis_eval.tsv").read_text(encoding="utf-8").splitlines()
             if l.strip() and not l.startswith("#")]
     n, hit = Counter(), Counter()

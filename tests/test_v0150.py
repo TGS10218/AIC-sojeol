@@ -1,7 +1,7 @@
 """MVP v0.15.0: 컴패니언 M5 평가에서 고친 것과 여러 날 시뮬레이션 (FR-GRD-06·CH-03 사용자 판단 먼저, CH-02 단계 전환, FR-CMP-07)."""
 from datetime import datetime, timedelta, timezone
 
-from mwonil.core.session import SELF_FIRST_MSG, _asks_user_view
+from sojeol.core.session import SELF_FIRST_MSG, _asks_user_view
 from test_integration import make, talk  # noqa: F401 (fixture)
 
 

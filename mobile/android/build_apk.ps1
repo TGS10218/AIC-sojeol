@@ -2,7 +2,7 @@
 # 사용: powershell -ExecutionPolicy Bypass -File mobile\android\build_apk.ps1
 # 처음 한 번 도구를 저장소 안 .tools\ (git 제외)에 내려받음: JDK 17 약 180MB, build-tools 34 약 58MB, platform 34 약 64MB
 # 내려받으면 Android SDK 이용약관(https://developer.android.com/studio/terms)에 동의한 것으로 봄
-# 결과: mobile\dist\mwonil-<버전>.apk (디버그 서명, 개인 휴대폰 설치용)
+# 결과: mobile\dist\sojeol-<버전>.apk (디버그 서명, 개인 휴대폰 설치용)
 $ErrorActionPreference = "Stop"
 $root = Split-Path (Split-Path $PSScriptRoot); Set-Location $root
 $tools = "$root\.tools"; $dl = "$tools\dl"; New-Item -ItemType Directory -Force $dl | Out-Null
@@ -61,12 +61,12 @@ $classes = Get-ChildItem "$b\obj" -Recurse -Filter *.class | ForEach-Object Full
 & "$bt\zipalign.exe" -p -f 4 "$b\base.apk" "$b\aligned.apk"; if ($LASTEXITCODE) { throw "zipalign 실패" }
 $ks = "$tools\debug.keystore"
 if (-not (Test-Path $ks)) {
-    & keytool -genkeypair -keystore $ks -storepass android -keypass android -alias mwonil -keyalg RSA -keysize 2048 `
+    & keytool -genkeypair -keystore $ks -storepass android -keypass android -alias sojeol -keyalg RSA -keysize 2048 `
         -validity 10000 -dname "CN=Mwonil MVP Debug" 2>&1 | Out-Null
     if ($LASTEXITCODE) { throw "keytool 실패" }
 }
 New-Item -ItemType Directory -Force "$root\mobile\dist" | Out-Null
-$out = "$root\mobile\dist\mwonil-$ver.apk"
+$out = "$root\mobile\dist\sojeol-$ver.apk"
 & "$bt\apksigner.bat" sign --ks $ks --ks-pass pass:android --out $out "$b\aligned.apk"; if ($LASTEXITCODE) { throw "apksigner 실패" }
 & "$bt\apksigner.bat" verify $out; if ($LASTEXITCODE) { throw "서명 확인 실패" }
 Write-Host ""

@@ -3,9 +3,9 @@ import json
 from datetime import timedelta
 from pathlib import Path
 
-from mwonil.analysis import mindset
-from mwonil.core.models import AXES, Axes, OptionItem, StructureOut
-from mwonil.ui import render
+from sojeol.analysis import mindset
+from sojeol.core.models import AXES, Axes, OptionItem, StructureOut
+from sojeol.ui import render
 from test_integration import NOW, STRUCT, make, talk  # noqa: F401 (fixture)
 
 

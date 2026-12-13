@@ -3,7 +3,7 @@ import shutil
 import uuid
 from pathlib import Path
 
-from mwonil.store.db import DB
+from sojeol.store.db import DB
 
 
 def save(db: DB, save_dir: Path, session_id: str, kind: str, src: str | bytes) -> str | None:

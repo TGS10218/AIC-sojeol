@@ -7,23 +7,23 @@ from pathlib import Path
 
 import numpy as np
 
-from mwonil import config
-from mwonil.analysis import memory, mindset, structurer
-from mwonil.core.models import (MSG_07, MSG_09, MSG_09_AUTH, MSG_11, MSG_REPORT, STT_OFF, AnalysisOutput, Axes, RankedOption,
+from sojeol import config
+from sojeol.analysis import memory, mindset, structurer
+from sojeol.core.models import (MSG_07, MSG_09, MSG_09_AUTH, MSG_11, MSG_REPORT, STT_OFF, AnalysisOutput, Axes, RankedOption,
                                 SessionResult, TurnResult)
-from mwonil.llm import client as llm_client
-from mwonil.followup import dependency, scheduler
-from mwonil.llm.client import LLMAuthError, LLMError
+from sojeol.llm import client as llm_client
+from sojeol.followup import dependency, scheduler
+from sojeol.llm.client import LLMAuthError, LLMError
 
 
 def _fail_msg(e: LLMError) -> str:
     log.warning("응답 생성 실패: %s", e)
     return MSG_09_AUTH if isinstance(e, LLMAuthError) else MSG_09
-from mwonil.media import frames
-from mwonil.safety import care_level, crisis, guard, masking
-from mwonil.store import media_files
-from mwonil.store.db import DB
-from mwonil.voice import stt
+from sojeol.media import frames
+from sojeol.safety import care_level, crisis, guard, masking
+from sojeol.store import media_files
+from sojeol.store.db import DB
+from sojeol.voice import stt
 
 log = logging.getLogger(__name__)
 TONES = {"soft": "순한 맛", "default": "기본", "direct": "직설"}

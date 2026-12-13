@@ -3,11 +3,11 @@ from types import SimpleNamespace as NS
 
 import pytest
 
-from mwonil.core.models import CrisisOut, TurnReplyOut
-from mwonil.core.session import SessionController
-from mwonil.llm import client as llm
-from mwonil import config
-from mwonil.store.db import DB
+from sojeol.core.models import CrisisOut, TurnReplyOut
+from sojeol.core.session import SessionController
+from sojeol.llm import client as llm
+from sojeol import config
+from sojeol.store.db import DB
 
 CFG = {"llm": {"turn_model": "m", "model": "m"}, "crisis_score": config.load()["crisis_score"]}
 

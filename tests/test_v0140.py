@@ -1,9 +1,9 @@
 """MVP v0.14.0: 컴패니언 M4 (FR-CMP-06 반응 상태, FR-CMP-07 먼저 말 걸기, FR-CMP-08 위기·의존 시 끔)."""
 from datetime import datetime, timedelta, timezone
 
-from mwonil.core.session import GREETING
-from mwonil.safety import guard
-from mwonil.ui import render
+from sojeol.core.session import GREETING
+from sojeol.safety import guard
+from sojeol.ui import render
 from test_integration import NOW, make, talk  # noqa: F401 (fixture)
 
 

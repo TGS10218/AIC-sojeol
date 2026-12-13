@@ -9,7 +9,7 @@
 ### 1) PC 웹브라우저
 
 ```powershell
-uv run --env-file .env python -m mwonil.app
+uv run --env-file .env python -m sojeol.app
 ```
 
 - http://localhost:7860 접속, 왼쪽 아래 `MVP v0.10.0` 확인
@@ -48,7 +48,7 @@ uv run --env-file .env python -m mwonil.app
    powershell -ExecutionPolicy Bypass -File mobile\android\build_apk.ps1
    ```
 
-2. 결과 `mobile\dist\mwonil-0.10.0.apk`를 휴대폰으로 옮김 (USB 복사 또는 카카오톡 "나와의 채팅")
+2. 결과 `mobile\dist\sojeol-0.10.0.apk`를 휴대폰으로 옮김 (USB 복사 또는 카카오톡 "나와의 채팅")
 3. 휴대폰에서 파일을 눌러 설치. "출처를 알 수 없는 앱" 허용을 물으면 그 앱(파일 관리자·카카오톡)만 허용
 4. PC에서 `serve_lan.ps1`을 켠 상태로 앱 실행. 처음에 서버 주소를 물으면 PC 창의 주소 입력 (빌드한 날의 PC 주소가 미리 들어 있음)
 

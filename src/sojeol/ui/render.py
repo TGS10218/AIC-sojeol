@@ -4,8 +4,8 @@ from html import escape as e
 
 import plotly.graph_objects as go
 
-from mwonil.core.models import EMOTION_SRC, EMOTIONS, MSG_03, MSG_04, MSG_06, AnalysisOutput
-from mwonil.ui.widgets import _kst
+from sojeol.core.models import EMOTION_SRC, EMOTIONS, MSG_03, MSG_04, MSG_06, AnalysisOutput
+from sojeol.ui.widgets import _kst
 
 RISK = {"low": ("낮음", "#14B8A6"), "mid": ("중간", "#F59E0B"), "high": ("높음", "#F87171")}
 INDEX = {"depression_score": "우울도", "anxiety_score": "불안도", "stress_score": "스트레스 지수",

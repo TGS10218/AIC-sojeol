@@ -3,7 +3,7 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from mwonil.safety import crisis
+from sojeol.safety import crisis
 from test_integration import make  # noqa: F401 (fixture)
 
 

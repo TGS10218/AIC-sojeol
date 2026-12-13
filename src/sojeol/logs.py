@@ -1,7 +1,7 @@
 """실행 로그를 날짜 폴더(logs/log_YYMMDD, KST)에 발생 위치·성격별 파일로 나눠 남김.
 
 파일 이름: <위치>_<성격>.log  예) voice_error.log, llm_warning.log, external_info.log
-- 위치: mwonil 하위 패키지(voice, llm, safety, core, analysis, store, media, followup, ui, app), 그 밖의 라이브러리는 external
+- 위치: sojeol 하위 패키지(voice, llm, safety, core, analysis, store, media, followup, ui, app), 그 밖의 라이브러리는 external
 - 성격: error(ERROR 이상), warning, info(INFO 이하)
 - 유형: 각 줄의 [유형] 칸 (위치별 업무 영역 + 예외 이름)
 logging을 거치지 않고 콘솔(stderr)에 찍히는 출력도 console_stderr.log에 함께 남김.
@@ -26,7 +26,7 @@ def _day_dir(root: Path) -> Path:
 
 def _area(name: str) -> str:
     parts = name.split(".")
-    if parts[0] == "mwonil" and len(parts) > 1 and parts[1] in TYPES:
+    if parts[0] == "sojeol" and len(parts) > 1 and parts[1] in TYPES:
         return parts[1]
     return "external"
 
@@ -83,6 +83,6 @@ def setup(root: Path) -> None:
     root_logger.addHandler(console)
     logging.captureWarnings(True)
     sys.stderr = _Tee(sys.stderr, root)
-    log = logging.getLogger("mwonil.app")
+    log = logging.getLogger("sojeol.app")
     sys.excepthook = lambda t, v, tb: log.critical("처리되지 않은 예외", exc_info=(t, v, tb))
     threading.excepthook = lambda a: log.critical("스레드 예외", exc_info=(a.exc_type, a.exc_value, a.exc_traceback))

@@ -14,9 +14,9 @@ from html import escape as e
 from importlib.metadata import version as pkg_version
 from pathlib import Path
 
-from mwonil import config
-from mwonil.llm import client as llm
-from mwonil.ui.widgets import KST
+from sojeol import config
+from sojeol.llm import client as llm
+from sojeol.ui.widgets import KST
 
 LOG_ROOT = config.ROOT / "logs"
 # 초기 비밀번호의 해시 (평문은 코드에 두지 않음). 콘솔에서 바꾸면 USER_PROFILE.dev_pw에 새 해시가 저장됨

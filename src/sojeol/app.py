@@ -1,5 +1,5 @@
 """Gradio 진입점 (SA §3). 화면: H01 홈, C01 대화, R01·R02 결과, E01 도움 안내, T01 마음 추이, F01 사후 점검, S01 설정.
-실행: uv run python -m mwonil.app → http://localhost:7860
+실행: uv run python -m sojeol.app → http://localhost:7860
 """
 import logging
 import os
@@ -11,12 +11,12 @@ from concurrent.futures import ThreadPoolExecutor
 
 import gradio as gr
 
-from mwonil import config, logs
-from mwonil.core.models import EMPTY_END, MSG_01, MSG_02, MSG_05, MSG_08, MSG_10, MSG_12, MSG_REPORT, TONE_OFFER
-from mwonil.core.session import TONES, SessionController
-from mwonil.media.frames import MediaError
-from mwonil.store.db import DB
-from mwonil.ui import devconsole, render, widgets
+from sojeol import config, logs
+from sojeol.core.models import EMPTY_END, MSG_01, MSG_02, MSG_05, MSG_08, MSG_10, MSG_12, MSG_REPORT, TONE_OFFER
+from sojeol.core.session import TONES, SessionController
+from sojeol.media.frames import MediaError
+from sojeol.store.db import DB
+from sojeol.ui import devconsole, render, widgets
 
 logs.setup(config.ROOT / "logs")  # logs/log_YYMMDD/<위치>_<성격>.log
 cfg = config.load()
@@ -43,7 +43,7 @@ HOWTO_STEPS = (
 HOWTO = "<h3 class='ptitle'>이렇게 쓰면 돼요</h3><ol class='howto'>" + "".join(f"<li>{x}</li>" for x in HOWTO_STEPS) + "</ol>"
 VIEW_TITLE = {"r02": "추천 마인드셋 순위", "r01": "멘탈 스테이터스"}
 try:
-    VERSION = version("mwonil")  # pyproject.toml의 version = MVP 버전
+    VERSION = version("sojeol")  # pyproject.toml의 version = MVP 버전
 except PackageNotFoundError:
     VERSION = "?"
 
@@ -703,7 +703,7 @@ with gr.Blocks(title=f"뭔일 MVP v{VERSION}") as demo:
     def on_export():
         import tempfile
         from pathlib import Path
-        path = ctl.export_json(Path(tempfile.mkdtemp()) / f"mwonil_data_{time.strftime('%y%m%d_%H%M')}.json")
+        path = ctl.export_json(Path(tempfile.mkdtemp()) / f"sojeol_data_{time.strftime('%y%m%d_%H%M')}.json")
         return {export_file: gr.update(visible=True, value=str(path))}
 
     def on_name(n):
@@ -852,11 +852,11 @@ with gr.Blocks(title=f"뭔일 MVP v{VERSION}") as demo:
 
 
 def launch_opts(env=os.environ) -> dict:
-    """실행 주소. 기본은 이 PC만(127.0.0.1). 휴대폰 접속은 mobile/serve_lan.ps1이 MWONIL_HOST=0.0.0.0과
+    """실행 주소. 기본은 이 PC만(127.0.0.1). 휴대폰 접속은 mobile/serve_lan.ps1이 SOJEOL_HOST=0.0.0.0과
     자체 서명 인증서(HTTPS)를 넣어 줌. 휴대폰 브라우저는 HTTPS여야 마이크·카메라를 허락함."""
-    o = {"server_name": env.get("MWONIL_HOST", "127.0.0.1"), "server_port": int(env.get("MWONIL_PORT", 7860))}
-    if env.get("MWONIL_CERT"):
-        o |= {"ssl_certfile": env["MWONIL_CERT"], "ssl_keyfile": env["MWONIL_KEY"], "ssl_verify": False}
+    o = {"server_name": env.get("SOJEOL_HOST", "127.0.0.1"), "server_port": int(env.get("SOJEOL_PORT", 7860))}
+    if env.get("SOJEOL_CERT"):
+        o |= {"ssl_certfile": env["SOJEOL_CERT"], "ssl_keyfile": env["SOJEOL_KEY"], "ssl_verify": False}
     return o
 
 

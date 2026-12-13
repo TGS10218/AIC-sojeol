@@ -5,9 +5,9 @@ from pathlib import Path
 
 import pytest
 
-from mwonil.core.models import CrisisOut
-from mwonil.llm import client as llm
-from mwonil.safety import crisis, guard, masking
+from sojeol.core.models import CrisisOut
+from sojeol.llm import client as llm
+from sojeol.safety import crisis, guard, masking
 from test_integration import NOW, make, talk  # noqa: F401 (fixture)
 
 ROWS = [l.split("\t", 1) for l in (Path(__file__).parent / "data" / "crisis_eval.tsv").read_text(encoding="utf-8").splitlines()

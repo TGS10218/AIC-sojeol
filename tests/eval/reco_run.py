@@ -23,11 +23,11 @@ ROOT = HERE.parents[1]
 sys.path.insert(0, str(HERE))
 from reco_checks import check  # noqa: E402
 
-from mwonil import config  # noqa: E402
-from mwonil.analysis import mindset  # noqa: E402
-from mwonil.core.models import StructureOut  # noqa: E402
-from mwonil.llm import client as llm  # noqa: E402
-from mwonil.safety import guard  # noqa: E402
+from sojeol import config  # noqa: E402
+from sojeol.analysis import mindset  # noqa: E402
+from sojeol.core.models import StructureOut  # noqa: E402
+from sojeol.llm import client as llm  # noqa: E402
+from sojeol.safety import guard  # noqa: E402
 
 FLOW = ROOT / ".claude" / "hillclimb" / "reco"
 CASES = HERE / "reco_cases.jsonl"

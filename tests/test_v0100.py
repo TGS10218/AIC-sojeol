@@ -1,5 +1,5 @@
 """MVP v0.10.0 모바일 이식: 실행 주소 설정."""
-from mwonil.app import launch_opts
+from sojeol.app import launch_opts
 
 
 def test_default_is_this_pc_only():
@@ -7,6 +7,6 @@ def test_default_is_this_pc_only():
 
 
 def test_lan_https_for_phone():
-    o = launch_opts({"MWONIL_HOST": "0.0.0.0", "MWONIL_PORT": "7860", "MWONIL_CERT": "c.crt", "MWONIL_KEY": "c.key"})
+    o = launch_opts({"SOJEOL_HOST": "0.0.0.0", "SOJEOL_PORT": "7860", "SOJEOL_CERT": "c.crt", "SOJEOL_KEY": "c.key"})
     assert o["server_name"] == "0.0.0.0" and o["ssl_certfile"] == "c.crt" and o["ssl_keyfile"] == "c.key"
     assert o["ssl_verify"] is False

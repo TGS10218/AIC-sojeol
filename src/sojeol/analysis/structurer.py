@@ -1,8 +1,8 @@
 """구조화 (SDD §3-4): 턴 응답(reply)과 세션 종료 분석(analyze)."""
 import base64
 import re
-from mwonil.core.models import StructureOut, TurnReplyOut
-from mwonil.llm import client as llm
+from sojeol.core.models import StructureOut, TurnReplyOut
+from sojeol.llm import client as llm
 
 
 def transcript(turns: list[tuple[str, str]]) -> str:

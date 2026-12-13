@@ -1,5 +1,5 @@
 [project]
-name = "mwonil"
+name = "sojeol"
 version = "0.16.0"
 description = "뭔일 (Mwonil) 웹 MVP"
 requires-python = ">=3.12"
@@ -23,7 +23,7 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/mwonil"]
+packages = ["src/sojeol"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

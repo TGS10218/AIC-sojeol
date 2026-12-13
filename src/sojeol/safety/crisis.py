@@ -6,8 +6,8 @@ from dataclasses import dataclass, field
 from functools import cache
 from pathlib import Path
 
-from mwonil.core.models import CrisisOut
-from mwonil.llm import client as llm
+from sojeol.core.models import CrisisOut
+from sojeol.llm import client as llm
 
 log = logging.getLogger(__name__)
 

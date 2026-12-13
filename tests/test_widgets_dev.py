@@ -1,10 +1,10 @@
 """MVP v0.5.0: 대화 주제 목록 더 보기, 대화창 날짜선·시각, 뒤로 가기 기록, 개발자 콘솔."""
-from mwonil import config
-from mwonil.core.models import CrisisOut
-from mwonil.core.session import SessionController
-from mwonil.llm import client as llm
-from mwonil.store.db import DB
-from mwonil.ui import devconsole, widgets
+from sojeol import config
+from sojeol.core.models import CrisisOut
+from sojeol.core.session import SessionController
+from sojeol.llm import client as llm
+from sojeol.store.db import DB
+from sojeol.ui import devconsole, widgets
 
 
 def test_topics_more_button_counts():
@@ -56,8 +56,8 @@ def test_dev_overview_and_safe_tail():
 
 # --- MVP v0.6.0 ---
 def test_dev_console_password_lock_and_change():
-    from mwonil.store.db import DB
-    from mwonil.ui import devconsole as d
+    from sojeol.store.db import DB
+    from sojeol.ui import devconsole as d
     db = DB()
     d._fails.clear()
     assert d.login(db, "wrong")[0] is False
@@ -71,7 +71,7 @@ def test_dev_console_password_lock_and_change():
 
 
 def test_status_html_emotion_notes_and_single_source_line():
-    from mwonil.ui import render
+    from sojeol.ui import render
     from types import SimpleNamespace as NS
     o = NS(session={"duration_sec": 60, "turns": 2}, depression_score=10, anxiety_score=20, stress_score=30,
            insomnia_score=40, wellbeing_score=50,

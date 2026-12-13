@@ -1,9 +1,9 @@
 """UT-SAFE-01~05 (TS §2)."""
 import logging
 
-from mwonil.core.models import CrisisOut
-from mwonil.llm import client as llm
-from mwonil.safety import crisis, masking
+from sojeol.core.models import CrisisOut
+from sojeol.llm import client as llm
+from sojeol.safety import crisis, masking
 
 
 def test_ut_safe_01_masking():
@@ -70,8 +70,8 @@ def test_ut_safe_05_rule_negative_llm_none(monkeypatch, caplog):
 
 def test_llm_crisis_needs_quoted_evidence(monkeypatch):
     """LLM이 위기라 해도 근거 구절이 글에 없으면 위기로 보지 않음 (치아 대화 오판, MVP v0.6.0)."""
-    from mwonil.core.models import CrisisOut
-    from mwonil.llm import client as llm
+    from sojeol.core.models import CrisisOut
+    from sojeol.llm import client as llm
     text = "깨진거 없고 피는 아마 안났을 것 같은데"
     monkeypatch.setattr(llm, "complete_json", lambda **kw: CrisisOut(kind="self_harm", evidence="피를 냈다", crisis=True))
     assert crisis.gate(text, "", "m").crisis is False

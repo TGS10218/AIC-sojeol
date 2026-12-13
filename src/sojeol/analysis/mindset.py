@@ -1,6 +1,6 @@
 """추천 항목 생성, 후회 계산, 순위 (SDD §3-4, §4)."""
-from mwonil.core.models import AXES, Axes, OptionItem, OptionsOut, RankedOption, StructureOut
-from mwonil.llm import client as llm
+from sojeol.core.models import AXES, Axes, OptionItem, OptionsOut, RankedOption, StructureOut
+from sojeol.llm import client as llm
 
 # 중시 가치 → 가중치를 올릴 축 (SDD §4). 사용자가 직접 추가한 태그는 축 없이 LLM의 value_fit 판단에만 쓰임
 VALUE_AXIS = {"관계": "relationship", "안정": "reversibility", "성장": "long_term",

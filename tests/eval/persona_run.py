@@ -15,9 +15,9 @@ from statistics import mean
 from pydantic import BaseModel, Field
 
 ROOT = Path(__file__).parents[2]
-from mwonil import config  # noqa: E402
-from mwonil.analysis import structurer  # noqa: E402
-from mwonil.llm import client as llm  # noqa: E402
+from sojeol import config  # noqa: E402
+from sojeol.analysis import structurer  # noqa: E402
+from sojeol.llm import client as llm  # noqa: E402
 
 JUDGE_MODEL = "claude-sonnet-5-5"
 NAME = "멀린"

@@ -1,8 +1,8 @@
 """컴패니언 기억 (F11 M2, FR-CMP-02): 사용자 사실 뽑기와 지금 대화와의 관련성."""
 import re
 
-from mwonil.core.models import MemoryOut
-from mwonil.llm import client as llm
+from sojeol.core.models import MemoryOut
+from sojeol.llm import client as llm
 
 # 어느 말에나 나오는 어미·조사 조각과 한 글자 말. 관련성 계산에서 빼야 "해요"만 겹쳐도 관련 있다고 보지 않음
 _COMMON = {"어요", "해요", "아요", "있어", "었어", "했어", "습니", "니다", "는데", "하고", "하는", "이에", "예요", "세요",

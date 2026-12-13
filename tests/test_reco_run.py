@@ -4,8 +4,8 @@ import json
 import sys
 from pathlib import Path
 
-from mwonil.core.models import Axes, OptionItem, OptionsOut
-from mwonil.llm import client as llm
+from sojeol.core.models import Axes, OptionItem, OptionsOut
+from sojeol.llm import client as llm
 
 HERE = Path(__file__).parent / "eval"
 sys.path.insert(0, str(HERE))

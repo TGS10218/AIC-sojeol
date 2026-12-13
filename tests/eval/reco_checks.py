@@ -1,6 +1,6 @@
 """추천 품질 규칙 검사 (LLM 호출 없음, 비용 0).
 
-실행: uv run python tests/eval/reco_checks.py [DB 경로, 기본 data/mwonil.db]
+실행: uv run python tests/eval/reco_checks.py [DB 경로, 기본 data/sojeol.db]
 저장된 OPTION을 분석 회차별로 채점한다. 사람 판단이 필요한 항목(뻔함, 주어·목적어 생략)은 LLM 판정 몫이라 여기서 보지 않는다.
 """
 import re
@@ -50,4 +50,4 @@ def main(db_path: str) -> None:
 
 
 if __name__ == "__main__":
-    main(sys.argv[1] if len(sys.argv) > 1 else "data/mwonil.db")
+    main(sys.argv[1] if len(sys.argv) > 1 else "data/sojeol.db")

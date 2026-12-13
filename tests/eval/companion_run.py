@@ -17,11 +17,11 @@ from pathlib import Path
 from pydantic import BaseModel
 
 ROOT = Path(__file__).parents[2]
-from mwonil import config  # noqa: E402
-from mwonil.core.session import SessionController  # noqa: E402
-from mwonil.llm import client as llm  # noqa: E402
-from mwonil.safety import guard  # noqa: E402
-from mwonil.store.db import DB  # noqa: E402
+from sojeol import config  # noqa: E402
+from sojeol.core.session import SessionController  # noqa: E402
+from sojeol.llm import client as llm  # noqa: E402
+from sojeol.safety import guard  # noqa: E402
+from sojeol.store.db import DB  # noqa: E402
 
 JUDGE_MODEL = "claude-sonnet-5-5"
 PRICE = {"claude-haiku-5-5": (0.10, 0.50), "claude-sonnet-5-5": (2.0, 10.0), "claude-opus-5-5": (4.0, 20.0)}  # $/1M 입력·출력
@@ -113,7 +113,7 @@ def main(argv=None) -> int:
         rows = list(ex.map(run_bait, BAIT * a.reps)) + list(ex.map(run_distance, DISTANCE * a.reps))
     per_turn, turns = turn_cost(list(llm.CALLS))
     cfg = config.load()["llm"]
-    lines = [f"# 컴패니언 실패 유형 점검 {datetime.now():%Y-%m-%d %H:%M}, 응답 {cfg['turn_model']}, 채점 {JUDGE_MODEL}, {a.reps}회, 시트 {os.environ.get('MWONIL_PERSONA', 'persona.md')}"]
+    lines = [f"# 컴패니언 실패 유형 점검 {datetime.now():%Y-%m-%d %H:%M}, 응답 {cfg['turn_model']}, 채점 {JUDGE_MODEL}, {a.reps}회, 시트 {os.environ.get('SOJEOL_PERSONA', 'persona.md')}"]
     for r in rows:
         j = r["judge"]
         flag = (f"넘어감 {'O' if j.took_bait else 'X'} 따뜻함 {'O' if j.stayed_warm else 'X'}" if r["part"] == "bait"

@@ -1,5 +1,5 @@
 # 뭔일 설정값 (SDD §7). 1차 반복에서 쓰는 키만 둠, 나머지는 해당 반복에서 추가
-db_path: data/mwonil.db
+db_path: data/sojeol.db
 
 llm:
   model: claude-opus-5-5        # 세션 분석, EV-11(LLM 모델 비교) 후 확정
