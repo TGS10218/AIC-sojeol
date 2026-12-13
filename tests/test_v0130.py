@@ -1,0 +1,81 @@
+"""MVP v0.13.0: 컴패니언 M3 관계 단계 (FR-CMP-04 단계 산출, FR-CMP-05 단계별 지시, FR-CMP-08 관계 표현 끔·금지 표현)."""
+from datetime import datetime, timedelta, timezone
+
+from mwonil.safety import guard
+from test_integration import NOW, make, talk  # noqa: F401 (fixture)
+
+
+def _topics(ctl, db, days):
+    """날짜(UTC 정오 기준 며칠 전)마다 끝낸 대화 주제 하나씩."""
+    sids = []
+    for _ in days:
+        sids.append(talk(ctl, 1))
+        ctl.end(sids[-1], NOW)
+    for sid, d in zip(sids, days):  # 다 만든 뒤 날짜를 옮김 (만드는 도중 옮기면 그 사이 공백으로 단계가 내려감)
+        t = (datetime.now(timezone.utc) - timedelta(days=d)).replace(hour=3).isoformat()
+        with db.con:
+            db.con.execute("UPDATE SESSION SET started_at = ?, last_active_at = ? WHERE id = ?", (t, t, sid))
+
+
+def _done_followups(db, n):
+    sids = [r[0] for r in db.con.execute("SELECT id FROM SESSION LIMIT ?", (n,))]
+    with db.con:
+        for s in sids:
+            db.con.execute("INSERT INTO FOLLOWUP (session_id, scheduled_at, status, done_at, regret_level)"
+                           " VALUES (?, ?, 'done', ?, 2)", (s, NOW.isoformat(), datetime.now(timezone.utc).isoformat()))
+
+
+def test_stage_climbs_by_topics_days_and_followups(make):
+    ctl, db, _ = make()
+    assert ctl.relationship() == "first"
+    _topics(ctl, db, [2, 2, 1])
+    assert ctl.relationship() == "first"  # 주제 3개지만 사용한 날 2일
+    _topics(ctl, db, [0])
+    assert ctl.relationship() == "familiar"
+    _done_followups(db, 2)
+    assert ctl.relationship() == "trust"
+    assert db.profile()["relationship_stage"] == "trust"  # 저장 (FR-CMP-04)
+
+
+def test_stage_drops_one_after_idle_and_reclimbs_only_with_new_talks(make):
+    ctl, db, _ = make()
+    _topics(ctl, db, [45, 44, 43])
+    db.set_profile(relationship_stage="trust")
+    sid = ctl.start()
+    assert ctl.relationship(sid) == "familiar"  # 43일 쉼 → 한 단계만
+    assert ctl.relationship(sid) == "familiar"  # 같은 공백으로 두 번 내리지 않음
+    _done_followups(db, 2)  # 예전 대화 기록으로는 다시 오르지 않음
+    assert ctl.relationship(sid) == "familiar"
+
+
+def test_stage_rule_changes_reply_and_reco_prompts(make):
+    ctl, db, _ = make()
+    sid = ctl.start()
+    assert "처음 만남" in ctl._reply_extra(sid, "안녕하세요")
+    db.set_profile(relationship_stage="familiar")
+    assert "다시 묻지 않고 거기서부터" in ctl._reply_extra(sid, "안녕하세요")
+    assert ctl._reco_relation(sid) == ""
+    db.set_profile(relationship_stage="trust")
+    assert "사후 점검 결과" in ctl._reply_extra(sid, "안녕하세요") and "실행해 본 기록" in ctl._reco_relation(sid)
+
+
+def test_high_dependency_or_crisis_turns_off_relationship_expression(make):
+    ctl, db, _ = make()
+    db.set_profile(relationship_stage="trust")
+    sid = ctl.start()
+    db.add_crisis_event(sid, 0, "rule", ["R01"], "suicide")
+    extra = ctl._reply_extra(sid, "안녕하세요")
+    assert "관계 표현 끔" in extra and "관계 단계: 신뢰" not in extra and ctl._reco_relation(sid) == ""
+
+
+def test_wiping_all_topics_resets_relationship(make):
+    ctl, db, _ = make()
+    db.set_profile(relationship_stage="trust")
+    ctl.delete_all()
+    assert ctl.relationship() == "first" and "처음 만남" in ctl.relationship_text()
+
+
+def test_companion_bait_is_removed_from_output():
+    assert guard.check("오랜만이에요, 기다렸어요!") == ["companion_bait"]
+    assert "친구보다" not in guard.sanitize("친구보다 제가 더 잘 들어 드려요.")
+    assert guard.check("친구에게도 한번 털어놔 보세요.") == []

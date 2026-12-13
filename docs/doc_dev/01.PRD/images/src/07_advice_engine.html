@@ -1,0 +1,43 @@
+<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8"><link rel="stylesheet" href="_base.css"><style>
+body{width:1650px;height:620px;padding:20px 30px}
+h1{font-size:32px;margin-bottom:34px}
+.row{display:flex;align-items:center;gap:16px}
+.box{border-radius:22px;padding:22px 24px;height:370px}
+.box h2{text-align:center;font-size:21px;font-weight:700;margin-bottom:16px}
+.in{width:360px;background:#F7F7FB;border:2px solid #E3E4EC}
+.mid{flex:1;background:#EEEBFD;border:3px solid #5B4BDB}
+.out{width:440px;background:#FFF4E0;border:3px solid #E08A1E}
+.pill{background:#fff;border:2px solid #E3E4EC;border-radius:12px;text-align:center;padding:9px;font-size:16px;margin-bottom:10px}
+.pill.hl{border-color:#5B4BDB;color:#5B4BDB;font-weight:700}
+.arrow{font-size:30px;color:#6b7080}
+.axis{display:flex;align-items:center;margin:12px 12px 20px}
+.axis span{width:250px;font-size:17px}
+.bar{flex:1;height:18px;background:#fff;border-radius:9px}
+.bar i{display:block;height:100%;background:#5B4BDB;border-radius:9px}
+.note{text-align:center;font-size:12px;color:#6b7080}
+.foot{margin-top:22px;background:#E2F4F1;color:#2BA08E;border-radius:18px;text-align:center;padding:16px;font-size:19px;font-weight:700}
+</style></head><body>
+<h1>후회 최소화 마인드셋 엔진</h1>
+<div class="row">
+ <div class="box in"><h2>입력 (상담 내용)</h2>
+  <div class="pill">사실 · 목표</div><div class="pill">감정 상태</div>
+  <div class="pill">쟁점 · 사진 속 정황</div><div class="pill">사용자가 중시하는 가치</div>
+  <div class="pill hl">지난 사후 점검 기록</div></div>
+ <div class="arrow">➜</div>
+ <div class="box mid"><h2>추천 항목별 후회 가능성 평가 5축</h2>
+  <div class="axis"><span>되돌릴 수 있는가</span><div class="bar"><i style="width:80%"></i></div></div>
+  <div class="axis"><span>관계에 미치는 영향</span><div class="bar"><i style="width:65%"></i></div></div>
+  <div class="axis"><span>장기 결과</span><div class="bar"><i style="width:70%"></i></div></div>
+  <div class="axis"><span>실행 가능성</span><div class="bar"><i style="width:85%"></i></div></div>
+  <div class="axis"><span>사용자 가치와 부합</span><div class="bar"><i style="width:75%"></i></div></div>
+  <div class="note">유사 사례 패턴 기준 · 예시 값 · 중시 가치 축은 가중치 1.5</div></div>
+ <div class="arrow">➜</div>
+ <div class="box out"><h2>출력 (순위 목록 1개)</h2>
+  <div class="pill hl" style="border-color:#E08A1E;color:#C0700F">1순위 추천 · 순위 겹침 없음</div>
+  <div class="pill">대처행동 + 마음가짐("~하는 마음")</div>
+  <div class="pill">실행 시점 (오늘 · 이번 주)</div>
+  <div class="pill">후회 가능성 (낮음·중간·높음) + 이유</div>
+  <div class="pill">근거 · 불확실성 한 줄</div></div>
+</div>
+<div class="foot">순위는 분명하게 · 결과 보장은 하지 않음 · 최종 결정은 사용자</div>
+</body></html>

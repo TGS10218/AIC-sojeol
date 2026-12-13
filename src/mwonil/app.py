@@ -1,0 +1,868 @@
+"""Gradio 진입점 (SA §3). 화면: H01 홈, C01 대화, R01·R02 결과, E01 도움 안내, T01 마음 추이, F01 사후 점검, S01 설정.
+실행: uv run python -m mwonil.app → http://localhost:7860
+"""
+import logging
+import os
+from importlib.metadata import PackageNotFoundError, version
+import queue
+import time
+from datetime import timedelta
+from concurrent.futures import ThreadPoolExecutor
+
+import gradio as gr
+
+from mwonil import config, logs
+from mwonil.core.models import EMPTY_END, MSG_01, MSG_02, MSG_05, MSG_08, MSG_10, MSG_12, MSG_REPORT, TONE_OFFER
+from mwonil.core.session import TONES, SessionController
+from mwonil.media.frames import MediaError
+from mwonil.store.db import DB
+from mwonil.ui import devconsole, render, widgets
+
+logs.setup(config.ROOT / "logs")  # logs/log_YYMMDD/<위치>_<성격>.log
+cfg = config.load()
+ctl = SessionController(DB(config.ROOT / cfg["db_path"]), cfg)
+log = logging.getLogger(__name__)
+_bg = ThreadPoolExecutor(max_workers=2)  # 세션 분석을 돌리는 동안 화면에 진행 상황을 계속 그림
+SCREENS = ("home", "chat", "result", "help", "trend", "fup", "settings", "dev")
+SORTS = [("최근 순", "opened"), ("생성일 순", "created"), ("이름 순", "name")]
+DIRS = [("내림차순", "desc"), ("오름차순", "asc")]
+DELETE_PHRASE = "삭제하겠습니다"
+VIEWS = [("추천 마인드셋 순위", "r02"), ("멘탈 스테이터스", "r01")]
+HOWTO_STEPS = (
+    '"뭔일있어요?"를 누르면 뭔일이와 대화하는 화면이 열려요.',
+    "있었던 일을 글로 적거나, 마이크로 말하거나, 사진·영상을 올려 주세요. 말한 내용은 입력란에 글로 먼저 적히니 고친 뒤 보내면 돼요.",
+    "뭔일이가 빠진 정황을 몇 가지 묻고, 사용자님이 원하는 목표를 한 문장으로 정리해 맞는지 물어요.",
+    '목표가 맞으면 "이제 뭐할까요?"를 누르세요. 보통 1분 안팎이면 추천 마인드셋 순위가 나와요.',
+    "결과에는 서로 다른 방향의 대처행동 3~5개가 순위대로 나오고, 항목마다 마음가짐, 실행 시점, 후회 가능성 점수가 붙어요. 1순위가 뭔일이의 추천이에요. \"순위 기준\"을 누르면 점수 근거가 보이고, 👍·👎·✓해봤어요로 뭔일이에게 알려 줄 수 있어요.",
+    "결과가 와닿지 않으면 2순위 바로 아래 버튼으로 같은 대화를 이어 가거나 다른 대화 주제로 넘어가세요.",
+    "결과 화면 위쪽 전환 버튼으로 멘탈 스테이터스를 열면 이번 대화로 본 지수 5가지와 감정 비중이 보여요. 진단은 아니에요.",
+    '왼쪽 메뉴의 "마음 추이"에서는 지난 7일 동안 대화마다 지수가 어떻게 달라졌는지 그래프로 볼 수 있어요.',
+    '지난 대화 주제는 왼쪽 "대화 목록"에서 다시 열고, ⋮ 버튼으로 주제 명을 바꾸거나 지울 수 있어요. 분석을 한 대화에서는 대화창 오른쪽 "추천내역" 탭으로 지난 추천 순위를 다시 볼 수 있어요.',
+    '"설정"에서 뭔일이 이름, 내 호칭, 중시하는 가치, 사후 점검, 원본 저장, 대화 원문 보관 기간을 바꾸고 내 데이터를 내려받을 수 있어요.',
+)
+HOWTO = "<h3 class='ptitle'>이렇게 쓰면 돼요</h3><ol class='howto'>" + "".join(f"<li>{x}</li>" for x in HOWTO_STEPS) + "</ol>"
+VIEW_TITLE = {"r02": "추천 마인드셋 순위", "r01": "멘탈 스테이터스"}
+try:
+    VERSION = version("mwonil")  # pyproject.toml의 version = MVP 버전
+except PackageNotFoundError:
+    VERSION = "?"
+
+
+def chat_view(sid: str | None, extra: list[dict] | None = None, last_ai: str | None = None) -> str:
+    """대화 창 HTML. DB에 남은 말 + 아직 저장 안 된 말(extra). last_ai: 마지막 AI 말을 화면에서만 바꿔 보여 줌."""
+    if not sid:
+        return widgets.chat_html([])
+    s = ctl.db.session(sid)
+    items = [{"speaker": "ai", "kind": "intro", "text": MSG_02, "at": s["started_at"] if s else None}]
+    items += ctl.timeline(sid)
+    if last_ai is not None:
+        if items[-1]["speaker"] == "ai" and items[-1]["kind"] != "intro":
+            items[-1] = {**items[-1], "text": last_ai}
+        else:  # 저장되지 않은 AI 말 (연결 오류 안내 등)
+            items.append({"speaker": "ai", "kind": "text", "text": last_ai, "at": None})
+    return widgets.chat_html(items + (extra or []), ctl.report_titles(sid))
+
+
+def _ev(evt, key):
+    return (evt._data or {}).get(key) if isinstance(evt._data, dict) else None
+
+
+with gr.Blocks(title=f"뭔일 MVP v{VERSION}") as demo:
+    sid = gr.State()
+    pending = gr.State()  # (파일 경로, 앱 촬영 여부)
+    fid = gr.State()
+    to_send = gr.State("")  # 이번에 보낼 글. 비어 있으면 아무 일도 하지 않음
+    list_nonce = gr.State(0)  # 바뀔 때마다 대화 목록을 다시 그림
+    list_n = gr.State(widgets.PAGE)  # 목록에 보이는 대화 주제 수. 정렬을 바꿔도 유지
+    r01_html = gr.State("")  # 숨겨 둔 HTML은 값이 안 그려질 때가 있어 전환할 때 다시 보냄
+    trend_rng = gr.State()  # 마음 추이 그래프에 보이는 구간 (None이면 최근 7일)
+    med_cat = gr.State()  # 마지막으로 잡힌 몸 응급 증상 분류
+    dev_ok = gr.State(False)  # 이 브라우저 창에서 개발자 콘솔 비밀번호를 통과했는지 (새로고침하면 다시 잠김)
+    TONE_CHOICES = [(v, k) for k, v in TONES.items()]
+
+    # --- 사이드바 (SB §1-3) ---
+    with gr.Sidebar(label="메뉴"):
+        logo = gr.Button("⌂ 뭔일 Mwonil", elem_classes="logo")  # 누르면 언제나 홈
+        new_btn = gr.Button("새 대화 하기", variant="primary")
+        nav_trend = gr.Button("마음 추이", size="sm")
+        nav_set = gr.Button("설정", size="sm")
+        gr.Markdown("---")
+        gr.Markdown("### 대화 목록")
+        with gr.Row(elem_classes="list-head"):  # 1차: 정렬 기준, 2차(기준을 고르면 나타남): 방향
+            sort_dd = gr.Dropdown(SORTS, value="opened", show_label=False, container=False, min_width=0,
+                                  elem_classes="sort-dd")
+            dir_dd = gr.Dropdown(DIRS, value="desc", show_label=False, container=False, min_width=0,
+                                 elem_classes="sort-dd", visible=False)
+        # 목록 전체를 HTML 하나로 그리고 클릭은 브라우저에서 trigger로 넘김 (개수 제한 없음, ⋮ 메뉴는 서버 왕복 없음)
+        topics = gr.HTML(js_on_load=widgets.TOPICS_JS, padding=False)
+        gr.Markdown(f"MVP v{VERSION}", elem_classes="note ver")
+        nav_dev = gr.Button("개발자 콘솔", size="sm", elem_classes="devlink")
+    nav = gr.HTML(js_on_load=widgets.NAV_JS, elem_classes="navh")  # 브라우저 뒤로 가기 연결 (보이지 않음)
+
+    # --- H01 홈 ---
+    with gr.Column(visible=True) as home:
+        greet = gr.HTML(visible=False)  # 먼저 말 걸기 (FR-CMP-07), 하루 1회
+        fup_card = gr.Button(visible=False, variant="secondary")
+        with gr.Column(elem_classes="home-wrap"):
+            gr.Markdown("# 뭔일\n인공지능 참견쟁이의 조언을 들어보시겠나요?")
+            start_btn = gr.Button("뭔일있어요?", elem_classes="home-btn")
+            with gr.Row(elem_classes="title-row"):
+                home_title = gr.Textbox(label="내 호칭 (1~10자, 예: 민수님)", max_length=10, scale=4)
+                home_title_save = gr.Button("저장", scale=0, min_width=80)
+            gr.Markdown("호칭은 설정 페이지에서도 바꿀 수 있어요.", elem_classes="note")
+            gr.HTML(HOWTO)
+
+    # --- C01 대화 ---
+    with gr.Column(visible=False) as chat_col:
+        with gr.Row(equal_height=True, elem_classes="chead"):
+            saving_md = gr.Markdown("", elem_classes="note")
+            title_md = gr.Markdown(f"## 대화 · {ctl.assistant_name()}", elem_classes="ptitle")
+            end_btn = gr.Button("종료", size="sm", variant="stop", scale=0)  # 분석 없이 홈으로
+        face = gr.HTML(padding=False)  # 뭔일이 반응 상태 (FR-CMP-06)
+        chatbot = gr.HTML(js_on_load=widgets.CHAT_JS, padding=False)  # 말풍선·시각·날짜선·리포트 북마크
+        busy = gr.HTML(visible=False)
+        goal_btn = gr.Button("이제 뭐할까요?", variant="primary", visible=False)
+        med_btn = gr.Button("응급 증상이면 눌러 주세요: 긴급 연락망 보기", variant="stop", visible=False)
+        with gr.Group(visible=False) as tone_card:  # 사용자 말 4개째에 한 번만 넌지시 제안 (처음부터 옵션을 늘어놓지 않음)
+            gr.Markdown(TONE_OFFER)
+            with gr.Row():
+                tone_yes = gr.Button("켜 볼게요", variant="primary", size="sm")
+                tone_no = gr.Button("괜찮아요", size="sm")
+        tone_chat = gr.Radio(TONE_CHOICES, value="default", label="대화 말투 (설정에서도 바꿀 수 있어요)", visible=False)
+        with gr.Row():
+            box = gr.Textbox(placeholder="무슨 일이 있었는지 적어 주세요", show_label=False, scale=5)
+            send = gr.Button("보내기", variant="primary", scale=1)
+        with gr.Row():
+            mic = gr.Audio(sources=["microphone"], type="numpy", label="마이크 (다시 누르면 입력란에 글로 적어 드려요)")
+            attach = gr.UploadButton("＋ 사진·영상 첨부", file_types=[".jpg", ".jpeg", ".png", ".mp4"])
+        with gr.Accordion("카메라로 촬영", open=False):
+            cam_img = gr.Image(sources=["webcam"], type="filepath", label="사진 촬영")
+            cam_vid = gr.Video(sources=["webcam"], label="영상 녹화")
+        with gr.Group(visible=False) as p04:  # P04 전송 동의
+            gr.Markdown(f"**전송 동의**\n\n{MSG_10}")
+            with gr.Row():
+                p04_yes = gr.Button("보낼게요", variant="primary")
+                p04_no = gr.Button("보내지 않기")
+        gr.Markdown(MSG_01, elem_classes="msg01")
+
+    # --- R02·R01 결과 ---
+    with gr.Column(visible=False) as result_col:
+        toggle = gr.Radio(VIEWS, value="r02", show_label=False, container=False, elem_classes="seg")
+        page_md = gr.Markdown(f"## {VIEW_TITLE['r02']}", elem_classes="ptitle")
+        with gr.Column() as r02_col:
+            r02 = gr.HTML(js_on_load=widgets.FB_JS)  # 1~2순위
+            with gr.Row():  # 결과가 마음에 안 들면 바로 반응할 수 있게 2순위 바로 아래에 둠
+                other_btn = gr.Button("다른 대화주제도 있어")
+                again_btn = gr.Button("흠..더 얘기해보자")
+            r02b = gr.HTML(js_on_load=widgets.FB_JS)  # 3순위~, 상황 정리
+        r01 = gr.HTML(visible=False)
+        with gr.Row(visible=False) as r01_btns:  # R01도 인포그래픽 아래, 고지 문구 바로 위
+            other_btn2 = gr.Button("다른 대화주제도 있어")
+            again_btn2 = gr.Button("흠..더 얘기해보자")
+        gr.Markdown(MSG_01, elem_classes="msg01")
+
+    # --- E01 도움 안내 (MSG-01 없음) ---
+    with gr.Column(visible=False) as help_col:
+        with gr.Column() as help_mind:  # 자해·자살 위기: 자살예방 연락망만 모음
+            gr.Markdown("## 자살예방 상담 연락망", elem_classes="ptitle")
+            gr.Markdown(MSG_05, elem_classes="e01")
+            gr.HTML(render.tel_html(cfg["contacts"]))
+            gr.Markdown("지금 당장 몸이 위험하면 [119](tel:119)에 바로 전화하세요.", elem_classes="note")
+            help_back = gr.Button("원래 대화로 돌아가기", variant="primary")
+            fa_btn = gr.Button("위기 안내가 잘못 떴어요", size="sm")
+        with gr.Column(visible=False) as help_body:  # 몸 응급 증상·실시간 위급 상황: 긴급 연락망 (대화는 멈추지 않음)
+            gr.Markdown("## 긴급 연락망", elem_classes="ptitle")
+            help_body_md = gr.Markdown(elem_classes="e01")
+            gr.HTML(render.tel_html(cfg["emergency_contacts"], red=True))
+            help_body_guide = gr.HTML()  # 증상별 할 일·119 신고 요령·출처 (MVP v0.9.1)
+            help_body_back = gr.Button("대화로 돌아가기", variant="primary")
+
+    # --- T01 마음 추이 ---
+    with gr.Column(visible=False) as trend_col:
+        gr.Markdown("## 마음 추이", elem_classes="ptitle")
+        week_md = gr.HTML()  # 이번 주 요약 카드
+        chips = gr.CheckboxGroup([(v, k) for k, v in render.INDEX.items()],
+                                 value=list(render.INDEX), label="지수 선택")
+        plot = gr.Plot(label="오른쪽 위 카메라 아이콘으로 이미지 저장")
+        with gr.Row(elem_classes="zoombar"):  # 그래프 조작 버튼 (Plotly 아이콘 대신)
+            z_left = gr.Button("◀ 이전", size="sm", scale=0, min_width=80)
+            z_in = gr.Button("＋ 확대", size="sm", scale=0, min_width=80)
+            z_out = gr.Button("－ 축소", size="sm", scale=0, min_width=80)
+            z_right = gr.Button("다음 ▶", size="sm", scale=0, min_width=80)
+            z_reset = gr.Button("7일 전체", size="sm", scale=0, min_width=80)
+        gr.Markdown("그래프 안쪽을 누른 채 좌우로 끌면 날짜가 이동해요. 휴대폰도 한 손가락으로 같은 방법으로 움직일 수 있어요. "
+                    "확대·축소는 위 버튼으로 해 주세요. 점에 손가락이나 마우스를 올리면 그 대화의 이름과 시각이 보여요.",
+                    elem_classes="note")
+        delta_plot = gr.Plot(label="어제·지난주 대비")
+        trend_md = gr.HTML()
+
+    # --- F01 사후 점검 ---
+    with gr.Column(visible=False) as fup_col:
+        gr.Markdown("## 사후 점검", elem_classes="ptitle")
+        fup_info = gr.HTML()
+        fup_q = gr.Markdown()
+        fup_rank = gr.Radio(label="실행한 항목")
+        fup_text = gr.Textbox(label="어떻게 됐는지 적어 주세요", lines=3)
+        fup_regret = gr.Slider(1, 5, value=3, step=1, label="후회 정도 (1 거의 없음 ~ 5 많이)")
+        fup_save = gr.Button("기록하기", variant="primary")
+        gr.Markdown(MSG_01, elem_classes="msg01")
+
+    # --- S01 설정 ---
+    with gr.Column(visible=False) as set_col:
+        gr.Markdown("## 설정", elem_classes="ptitle")
+        with gr.Row():
+            name_box = gr.Textbox(label="뭔일이를 다르게 부르실래요? (1~10자)", max_length=10)
+            name_save = gr.Button("저장", scale=0)
+        with gr.Row():
+            title_box = gr.Textbox(label="내 호칭 (1~10자, 예: 민수님)", max_length=10)
+            title_save = gr.Button("저장", scale=0)
+        tone_set = gr.Radio(TONE_CHOICES, label="대화 말투", visible=False)  # 대화 중 제안을 수락한 뒤에만 보임
+        fup_toggle = gr.Checkbox(label="사후 점검")
+        notif_btn = gr.Button("사후 점검 브라우저 알림 허용하기", size="sm")
+        with gr.Group(visible=False) as fup_confirm:
+            gr.Markdown("예정된 점검도 함께 취소돼요. 끌까요?")
+            with gr.Row():
+                fup_off_yes = gr.Button("끄기", variant="stop")
+                fup_off_no = gr.Button("취소")
+        values_box = gr.CheckboxGroup(ctl.value_options(), label="중시하는 가치 (최대 2개)")
+        with gr.Row():
+            tag_box = gr.Textbox(placeholder="직접 추가할 가치 (1~10자, 예: 자유)", show_label=False, max_length=10, scale=4)
+            tag_add = gr.Button("태그 추가", scale=1)
+        with gr.Row():
+            tag_del = gr.Dropdown([], label="직접 추가한 태그 지우기", scale=4)
+            tag_del_btn = gr.Button("지우기", scale=1)
+        media_toggle = gr.Checkbox(label="입력 원본 저장 (음성 녹음, 여기서 찍은 사진·영상)")
+        with gr.Group(visible=False) as p05:  # P05 저장 동의
+            gr.Markdown(f"**저장 동의**\n\n{MSG_12}")
+            with gr.Row():
+                p05_yes = gr.Button("저장할게요", variant="primary")
+                p05_no = gr.Button("저장하지 않기")
+        gr.Markdown("대화와 분석 결과는 이 PC에만 저장돼요. 원본은 저장을 켠 경우만 `data/media` 폴더에 저장돼요.",
+                    elem_classes="note")
+        gr.Markdown("### 뭔일이가 기억하는 것")
+        rel_md = gr.Markdown(elem_classes="note")  # 관계 단계 (FR-CMP-04)
+        mem_toggle = gr.Checkbox(label="기억 사용 (끄면 아래 기억을 대화에 쓰지 않고, 새로 기억하지도 않아요)")
+        mem_items = gr.CheckboxGroup([], label="지울 기억을 고르세요 (대화 주제와 분석 결과는 그대로 남아요)")
+        with gr.Row():
+            mem_del = gr.Button("고른 기억 지우기", size="sm")
+            mem_del_all = gr.Button("기억 전체 지우기", size="sm", variant="stop")
+        gr.Markdown("직접 말씀하신 사실, 지난 대화의 목표, 👍를 누른 추천만 기억해요. 건강 이야기는 사용자님이 먼저 꺼낼 때만 써요.",
+                    elem_classes="note")
+        gr.Markdown("### 내 데이터")
+        retention = gr.Dropdown([("보관 기간 없음 (지우지 않음)", 0), ("30일", 30), ("90일", 90), ("1년", 365)],
+                                label="대화 원문 자동 삭제 (마지막 대화 뒤 이 기간이 지나면 말 기록과 저장 원본만 지움, 분석·추이는 남음)")
+        with gr.Row():
+            export_btn = gr.Button("내 데이터 내려받기 (JSON)", size="sm")
+            export_file = gr.File(label="내려받을 파일", visible=False)
+        wipe_btn = gr.Button("대화 전체 삭제", variant="stop")
+        with gr.Group(visible=False) as wipe1:
+            wipe1_md = gr.Markdown()
+            with gr.Row():
+                wipe1_yes = gr.Button("그래도 삭제", variant="stop")
+                wipe1_no = gr.Button("취소")
+        with gr.Group(visible=False) as wipe2:
+            wipe_text = gr.Textbox(label=f'확인을 위해 "{DELETE_PHRASE}"를 입력해 주세요', placeholder=DELETE_PHRASE)
+            with gr.Row():
+                wipe2_yes = gr.Button("전체 삭제", variant="stop")
+                wipe2_no = gr.Button("취소")
+
+    # --- 개발자 콘솔 ---
+    with gr.Column(visible=False) as dev_col:
+        gr.Markdown("## 개발자 콘솔", elem_classes="ptitle")
+        with gr.Group(visible=True) as dev_login:  # 비밀번호를 통과해야 아래 내용이 보임
+            dev_pw = gr.Textbox(label="개발자 비밀번호", type="password")
+            dev_enter = gr.Button("들어가기", variant="primary")
+            dev_login_md = gr.Markdown()
+        with gr.Column(visible=False) as dev_body:
+            gr.Markdown("운영 상태 확인용 화면이에요. 키·토큰 값과 대화 원문은 보여 주지 않아요.", elem_classes="note")
+            with gr.Row():
+                dev_refresh = gr.Button("새로고침", size="sm", scale=0, min_width=100)
+                dev_ping = gr.Button("LLM 연결 확인 (요금 없음)", size="sm", scale=0, min_width=180)
+            dev_ping_md = gr.Markdown()
+            dev_html = gr.HTML()
+            gr.Markdown("### 로그 보기")
+            with gr.Row():
+                dev_file = gr.Dropdown([], label="로그 파일 (최근 날짜부터)", scale=3)
+                dev_word = gr.Textbox(label="포함할 단어 (비우면 전체)", scale=2)
+                dev_load = gr.Button("불러오기", scale=0, min_width=100)
+            dev_log = gr.Textbox(label="마지막 200줄", lines=14, max_lines=30, interactive=False)
+            with gr.Accordion("비밀번호 바꾸기", open=False):
+                pw_cur = gr.Textbox(label="현재 비밀번호", type="password")
+                pw_new = gr.Textbox(label="새 비밀번호 (8자 이상)", type="password")
+                pw_new2 = gr.Textbox(label="새 비밀번호 다시", type="password")
+                pw_save = gr.Button("비밀번호 바꾸기")
+            dev_lock = gr.Button("콘솔 잠그기", size="sm")
+
+    with gr.Row(elem_classes="tabbar"):  # 휴대폰 화면에서만 보이는 하단 탭
+        tab_home = gr.Button("⌂ 홈", size="sm")
+        tab_new = gr.Button("＋ 새 대화", size="sm")
+        tab_trend = gr.Button("마음 추이", size="sm")
+        tab_set = gr.Button("설정", size="sm")
+
+    COLS = dict(zip(SCREENS, (home, chat_col, result_col, help_col, trend_col, fup_col, set_col, dev_col)))
+    ALL = [sid, pending, fid, to_send, list_nonce, nav, *COLS.values(), fup_card, title_md, saving_md, chatbot,
+           goal_btn, busy, end_btn, send, box, mic, cam_img, cam_vid, p04, toggle, r01_html, page_md, r02_col, r02, r02b, r01, r01_btns, plot, trend_rng, trend_md,
+           fup_info, fup_q, fup_rank, fup_text, fup_regret, name_box, fup_toggle, fup_confirm, values_box,
+           media_toggle, p05, tag_box, tag_del, wipe1, wipe1_md, wipe2, wipe_text, dev_html, dev_ping_md, dev_file,
+           med_btn, med_cat, help_mind, help_body, help_body_md, help_body_guide, home_title, title_box,
+           dev_ok, dev_login, dev_body, dev_pw, dev_login_md, dev_log, tone_card, tone_chat, tone_set, week_md, delta_plot,
+           retention, export_file, mem_toggle, mem_items, rel_md, greet, face]
+
+    def go(name: str, extra: dict | None = None) -> dict:
+        upd = {c: gr.update(visible=n == name) for n, c in COLS.items()}
+        s = (extra or {}).get(sid)
+        due = ctl.due_followups() if name == "home" else []
+        upd.update({list_nonce: time.time_ns(),
+                    nav: widgets.nav_html(name, s, time.time_ns(), "지난번 그 일, 어떻게 됐어요? 사후 점검이 기다려요." if due else ""),
+                    med_btn: gr.update(visible=False), help_mind: gr.update(visible=True),
+                    help_body: gr.update(visible=False), tone_card: gr.update(visible=False),
+                    tone_chat: gr.update(visible=False)})
+        if name == "home":
+            upd[home_title] = ctl.user_title()
+            upd[fup_card] = gr.update(visible=bool(due), value="지난번 그 일, 어떻게 됐어요? 점검하러 가기")
+            upd[fid] = due[0]["id"] if due else None
+            g = ctl.greeting()
+            upd[greet] = gr.update(visible=bool(g), value=render.greet_html(g, ctl.assistant_name()))
+        if name == "chat":
+            upd[title_md] = f"## 대화 · {ctl.assistant_name()}"
+            upd[saving_md] = "원본 저장 중" if ctl.settings()["media_save_enabled"] else ""
+            if s:
+                upd[face] = render.face_html(ctl.mood(s), ctl.assistant_name())
+        upd.update(extra or {})
+        return upd
+
+    def show_result(s: str, out) -> dict:
+        top, rest = render.mindset_html(out, cfg["contacts"], ctl.db.feedback(out.analysis_id) if out.analysis_id else {},
+                                       ctl.assistant_name())
+        st = render.status_html(out, ctl.user_title())
+        return go("result", {sid: s, r02: top, r02b: rest, r01_html: st, **on_toggle("r02", st)})
+
+    def after_turn(s, r):
+        if r is None:
+            return go("chat", {chatbot: chat_view(s)})
+        if r.crisis:
+            return go("help", {chatbot: chat_view(s)})
+        # 응답이 저장됐으면(reply_kind 있음) DB 그대로, 연결 오류 안내처럼 저장 안 된 말만 화면에 덧붙임
+        view = chat_view(s) if r.reply_kind else chat_view(s, last_ai=r.ai_text)
+        return go("chat", {chatbot: view, goal_btn: gr.update(visible=ctl.awaiting_goal(s)),
+                           med_btn: gr.update(visible=bool(r.medical)), med_cat: r.medical,
+                           tone_card: gr.update(visible=r.offer_tone), face: render.face_html(r.mood, ctl.assistant_name())})
+
+    def on_med(cat):
+        """몸 응급 증상 안내. 위기(자해·자살)와 달리 대화를 멈추지 않고 돌아갈 수 있음."""
+        return go("help", {help_mind: gr.update(visible=False), help_body: gr.update(visible=True),
+                           help_body_md: f"대화에서 {cat or '응급'} 관련 증상이 보였어요. 지금 증상이 심하거나 갑자기 "
+                                         "나빠지면 망설이지 말고 아래 번호를 눌러 바로 전화하세요. 괜찮다면 대화는 그대로 이어 가셔도 돼요.",
+                           help_body_guide: render.emergency_html(cat)})
+
+    def on_tone_offer(yes):
+        ctl.answer_tone_offer(yes)
+        if yes:
+            gr.Info("말투를 골라 주세요. 설정에서도 언제든 바꿀 수 있어요.")
+        return {tone_card: gr.update(visible=False), tone_chat: gr.update(visible=yes, value=ctl.settings().get("tone")),
+                tone_set: gr.update(visible=yes, value=ctl.settings().get("tone"))}
+
+    def on_tone(t):
+        ctl.update_settings(tone=t)
+        gr.Info(f"이제 '{TONES[t]}' 말투로 이야기할게요")
+        return {tone_chat: t, tone_set: t}
+
+    def on_fb(evt: gr.EventData):
+        """결과 화면 👍·👎·✓해봤어요. 화면은 브라우저에서 이미 바뀌어 있어 저장만 함."""
+        a, r = _ev(evt, "a"), _ev(evt, "r")
+        try:
+            done = _ev(evt, "done")
+            ctl.feedback(int(a), int(r), vote=_ev(evt, "vote"), done=None if done is None else bool(done))
+        except (TypeError, ValueError):
+            gr.Warning("저장하지 못했어요. 결과 화면을 다시 열어 주세요.")
+
+    def on_false_alarm(s):
+        if ctl.report_false_alarm(s):
+            gr.Info("알려 주셔서 고마워요. 판정을 고치는 데 쓸게요. 힘든 마음이 들면 언제든 위 번호로 이야기하세요.")
+        else:
+            gr.Info("이미 알려 주셨어요.")
+
+    # --- 이벤트 ---
+    def on_rename(evt: gr.EventData):
+        try:
+            ctl.rename(_ev(evt, "sid"), _ev(evt, "title") or "")
+            gr.Info("주제 명을 바꿨어요")
+        except ValueError:
+            gr.Warning("주제 명은 1~100자로 적어 주세요.")
+            return {sid: gr.skip()}  # 빈 dict는 Gradio가 값 1개로 봐서 오류
+        return {list_nonce: time.time_ns()}
+
+    def on_delete(cur, evt: gr.EventData):
+        s = _ev(evt, "sid")
+        if not s or not ctl.db.session(s):
+            return {sid: gr.skip()}  # 빈 dict는 Gradio가 값 1개로 봐서 오류
+        ctl.delete(s)
+        gr.Info("대화 주제를 지웠어요")
+        if s == cur:  # 보고 있던 대화를 지우면 홈으로
+            return go("home", {sid: None})
+        return {list_nonce: time.time_ns()}
+
+    # --- 대화 주제 목록 ---
+    def refresh(_, sort, dr, cur, n):
+        rows = ctl.list_sessions(sort or "opened", (dr or "desc") == "desc")
+        return widgets.topics_html(rows, cur, n or widgets.PAGE)
+
+    def on_start():
+        s = ctl.start()
+        return go("chat", {sid: s, chatbot: chat_view(s), goal_btn: gr.update(visible=False)})
+
+    TYPING = {"speaker": "ai", "kind": "typing", "text": "", "at": None}
+
+    def _need(v):
+        """입력이 없으면 보이지 않는 오류로 멈춤. 뒤의 .success 단계가 실행되지 않아 화면이 전혀 바뀌지 않음."""
+        if v is None or v == "" or v == []:
+            raise gr.Error("empty", visible=False, print_exception=False)
+
+    def on_user(text, s):
+        return "", chat_view(s, [{"speaker": "user", "kind": "text", "text": text, "at": None}, TYPING]), text
+
+    def on_reply(s, text):
+        if not text:
+            return {sid: gr.skip()}  # 빈 dict는 Gradio가 값 1개로 봐서 오류
+        return {**after_turn(s, ctl.handle_text(s, text)), to_send: ""}
+
+    def on_audio(audio, s, typed):
+        """STT 결과를 입력란에 붙임. 사용자가 검토·수정한 뒤 보내기로 전송."""
+        text, msg = ctl.transcribe(s, audio)
+        if msg:
+            gr.Warning(msg)
+        joined = " ".join(x for x in ((typed or "").strip(), text) if x)
+        return {box: joined, mic: None}
+
+    def on_file(f, captured=False):
+        if not f:
+            return {sid: gr.skip()}  # 빈 dict는 Gradio가 값 1개로 봐서 오류
+        return {pending: (f if isinstance(f, str) else f.name, captured), p04: gr.update(visible=True)}
+
+    def on_consent(yes, p, s):
+        if not p:
+            return {p04: gr.update(visible=False)}
+        try:
+            r = ctl.handle_media(s, p[0], consent=yes, captured=p[1])
+        except MediaError:
+            gr.Warning("이 파일은 올릴 수 없어요. 사진(jpg, png)이나 영상(mp4)으로 올려 주세요.")
+            r = None
+        return {**after_turn(s, r), pending: None, p04: gr.update(visible=False),
+                cam_img: None, cam_vid: None}
+
+    def _lock(on: bool) -> dict:
+        """분석 중에는 입력·종료 버튼을 막음 (중복 클릭 방지)."""
+        return {c: gr.update(interactive=not on) for c in (end_btn, goal_btn, send, box, mic)}
+
+    def on_end(s):
+        if not s:
+            yield go("home")
+            return
+        # 분석하는 동안 대화창에 리포트 안내를 먼저 보여 줌 (성공하면 DB에 남아 북마크가 됨)
+        yield {chatbot: chat_view(s, [{"speaker": "ai", "kind": "report", "text": MSG_REPORT, "at": None}])}
+        steps: queue.Queue = queue.Queue()
+        job = _bg.submit(ctl.end, s, None, steps.put)
+        step, t0 = "준비", time.monotonic()
+        while True:
+            yield {busy: gr.update(visible=True, value=render.busy_html(step, int(time.monotonic() - t0))), **_lock(True)}
+            if job.done():
+                break
+            try:
+                step = steps.get(timeout=1)
+            except queue.Empty:
+                pass
+        done = {busy: gr.update(visible=False), **_lock(False)}
+        try:
+            r = job.result()
+        except Exception:  # LLMError 외 예상 못 한 오류도 화면이 멈추지 않게
+            log.exception("세션 분석 중 오류")
+            gr.Warning(MSG_08)
+            yield go("chat", {**done, chatbot: chat_view(s)})
+            return
+        if r.status == "CRISIS":
+            yield go("help", done)
+        elif r.status == "EMPTY":
+            gr.Info(EMPTY_END)
+            yield go("chat", {**done, chatbot: chat_view(s)})
+        elif r.status == "FAILED":
+            gr.Warning(MSG_08)
+            yield go("chat", {**done, chatbot: chat_view(s)})
+        else:
+            yield show_result(s, r.output) | done
+
+    def on_quit():
+        """C01 종료: 분석하지 않고 홈으로. 대화는 목록에 남아 다시 이어 갈 수 있음."""
+        return go("home", {sid: None})
+
+    def on_help_back(s):
+        """E01 → 원래 대화. 사후 점검에서 온 경우처럼 위기 세션이 아니면 홈으로."""
+        if s and ctl.db.session(s) and ctl.db.session(s)["status"] == "CRISIS":
+            ctl.resume_after_crisis(s)
+            return go("chat", {sid: s, chatbot: chat_view(s), goal_btn: gr.update(visible=ctl.awaiting_goal(s))})
+        return go("home")
+
+    def on_toggle(view, st):
+        """R02 ↔ R01 토글형 전환 (SB). 아래 가운데 제목도 함께 바뀜."""
+        return {toggle: view, r02_col: gr.update(visible=view != "r01"), r01: gr.update(visible=view == "r01", value=st),
+                r01_btns: gr.update(visible=view == "r01"), page_md: f"## {VIEW_TITLE[view]}"}
+
+    def on_keep(s, nxt):
+        ctl.keep(s, nxt)
+        if nxt == "home":
+            return go("home", {sid: None})
+        return go("chat", {chatbot: chat_view(s), goal_btn: gr.update(visible=False)})
+
+    def on_pick(evt: gr.EventData):
+        s = _ev(evt, "sid")
+        if not s or not ctl.db.session(s):
+            return {sid: gr.skip()}  # 빈 dict는 Gradio가 값 1개로 봐서 오류
+        ctl.open(s)
+        r = ctl.reopen(s)
+        if r and r.status == "CRISIS":  # FR-CARE-09(위기 세션 재열람)
+            return go("help", {sid: s})
+        if r:
+            return show_result(s, r.output)
+        return go("chat", {sid: s, chatbot: chat_view(s), goal_btn: gr.update(visible=ctl.awaiting_goal(s))})
+
+    def on_review(s, evt: gr.EventData):
+        """대화창 북마크 '다시보기': 그 회차의 분석 리포트를 다시 엶."""
+        out = ctl.output(s, _ev(evt, "round")) if s else None
+        if out is None:
+            gr.Warning("이 추천내역을 찾지 못했어요.")
+            return {sid: gr.skip()}  # 빈 dict는 Gradio가 값 1개로 봐서 오류
+        return show_result(s, out)
+
+    def on_back(cur, ok, evt: gr.EventData):
+        """브라우저·휴대폰 뒤로 가기: 기록에 남은 화면으로 되돌림. 대화가 지워졌거나 위기 대화면 안전한 화면으로."""
+        p, s = _ev(evt, "p"), _ev(evt, "s") or cur
+        row = ctl.db.session(s) if s else None
+        if p in ("chat", "result", "help") and row:
+            if row["status"] == "CRISIS":
+                if p != "chat":
+                    return go("help", {sid: s})
+                ctl.resume_after_crisis(s)  # 연락망에서 뒤로 가기 = "원래 대화로 돌아가기"와 같게 (누적 점수 낮춤)
+            r = ctl.reopen(s) if p == "result" else None
+            if r and r.output:
+                return show_result(s, r.output)
+            return go("chat", {sid: s, chatbot: chat_view(s), goal_btn: gr.update(visible=ctl.awaiting_goal(s))})
+        if p == "trend":
+            return on_trend(list(render.INDEX))
+        if p == "settings":
+            return on_settings()
+        if p == "dev":
+            return on_dev(ok)
+        return go("home", {sid: None})
+
+    def on_dev(ok):
+        """비밀번호를 통과하기 전에는 로그인 칸만 보이고 운영 정보는 만들지도 않음."""
+        if not ok:
+            return go("dev", {dev_login: gr.update(visible=True), dev_body: gr.update(visible=False),
+                                dev_html: "", dev_log: "", dev_pw: "", dev_login_md: ""})
+        files = devconsole.log_files()
+        return go("dev", {dev_login: gr.update(visible=False), dev_body: gr.update(visible=True),
+                            dev_html: devconsole.overview(ctl, cfg, VERSION), dev_ping_md: "",
+                            dev_file: gr.update(choices=files, value=files[0] if files else None)})
+
+    def on_dev_login(pw):
+        ok, msg = devconsole.login(ctl.db, pw or "")
+        return {**on_dev(True), dev_ok: True, dev_pw: ""} if ok else {dev_login_md: msg, dev_pw: ""}
+
+    def on_pw_change(ok, cur, new, again):
+        if not ok:
+            return "콘솔에 먼저 들어와 주세요.", "", "", ""
+        msg = devconsole.change_pw(ctl.db, cur, new, again)
+        if msg:
+            gr.Warning(msg)
+        else:
+            gr.Info("비밀번호를 바꿨어요.")
+        return "", "", "", ""
+
+    def on_user_title(t):
+        try:
+            ctl.update_settings(user_title=t or "")
+            gr.Info(f"이제 '{ctl.user_title()}'(이)라고 부를게요")
+        except ValueError:
+            gr.Warning("호칭은 1~10자로 적어 주세요.")
+        return {home_title: ctl.user_title(), title_box: ctl.user_title()}
+
+    def on_trend(keys):
+        t = ctl.trend()
+        return go("trend", {plot: render.trend_figure(t, keys or []), trend_rng: None, week_md: render.week_html(t),
+                              delta_plot: render.delta_figure(t),
+                              trend_md: render.trend_html(t, bool(ctl.settings()["followup_enabled"]))})
+
+    def on_zoom(op, keys, rng):
+        """버튼으로 보이는 구간을 바꿈. 확대·축소는 오른쪽 끝(최근)을 고정, 이동은 구간의 절반씩."""
+        t = ctl.trend()
+        lo, hi = rng or (t["start"], t["end"] + timedelta(hours=12))
+        width = hi - lo
+        if op == "in":
+            lo = hi - max(width / 2, timedelta(hours=6))
+        elif op == "out":
+            lo = hi - min(width * 2, timedelta(days=30))
+        elif op in ("left", "right"):
+            step = width / 2 if op == "right" else -width / 2
+            lo, hi = lo + step, hi + step
+        new = None if op == "reset" else (lo, hi)
+        return {plot: render.trend_figure(t, keys or [], new), trend_rng: new}
+
+    def on_fup(f):
+        if not f:
+            return go("home")
+        d = ctl.followup_detail(f)
+        o = d["output"]
+        info = (f"<p>{widgets._kst(d['scheduled_at']):%Y-%m-%d} · {o.situation['issue']}</p>"
+                + "".join(f"<p>{x.rank}. {x.action}</p>" for x in o.options)) if o else ""
+        choices = [(f"{x.rank}순위 {x.action}", x.rank) for x in (o.options if o else [])] + [("안 함", 0)]
+        return go("fup", {fid: f, fup_info: info, fup_q: f"### {d['question']}",
+                            fup_rank: gr.update(choices=choices, value=None), fup_text: "", fup_regret: 3})
+
+    def on_fup_save(f, rank, text, regret):
+        if rank is None:
+            gr.Warning("실행한 항목을 골라 주세요.")
+            return {sid: gr.skip()}  # 빈 dict는 Gradio가 값 1개로 봐서 오류
+        if not ctl.record_followup(f, rank or None, text, int(regret)):
+            return go("help")
+        gr.Info("기록해 뒀어요")
+        return go("home")
+
+    def on_settings():
+        p = ctl.settings()
+        return go("settings", {name_box: p["assistant_name"], title_box: ctl.user_title(), fup_toggle: bool(p["followup_enabled"]),
+                                 tone_set: gr.update(visible=bool(p.get("tone_enabled")), value=p.get("tone") or "default"),
+                                 retention: p.get("retention_days") or 0, export_file: gr.update(visible=False, value=None),
+                                 media_toggle: bool(p["media_save_enabled"]), **_values_ui(), **_mem_ui(),
+                                 fup_confirm: gr.update(visible=False), p05: gr.update(visible=False),
+                                 wipe1: gr.update(visible=False), wipe2: gr.update(visible=False)})
+
+    def _mem_ui() -> dict:
+        items = ctl.memories()
+        return {rel_md: ctl.relationship_text(), mem_toggle: bool(ctl.settings().get("memory_enabled", 1)),
+                mem_items: gr.update(choices=items, value=[], label="지울 기억을 고르세요 (대화 주제와 분석 결과는 그대로 남아요)"
+                                     if items else "아직 기억하는 것이 없어요")}
+
+    def on_mem_toggle(on):
+        ctl.update_settings(memory_enabled=int(on))
+        gr.Info("이제 기억을 대화에 써요." if on else "이제 기억을 쓰지 않아요. 지금 있는 기억은 지우기 전까지 남아 있어요.")
+        return {mem_toggle: on}
+
+    def on_mem_del(keys):
+        if not keys:
+            gr.Info("지울 기억을 먼저 골라 주세요.")
+            return {sid: gr.skip()}  # 빈 dict는 Gradio가 값 1개로 봐서 오류
+        gr.Info(f"기억 {ctl.forget(keys)}개를 지웠어요. 이후 대화에 쓰지 않아요.")
+        return _mem_ui()
+
+    def on_mem_del_all():
+        n = ctl.forget_all()
+        gr.Info(f"기억 {n}개를 모두 지웠어요." if n else "지울 기억이 없어요.")
+        return _mem_ui()
+
+    def _values_ui() -> dict:
+        p = ctl.settings()
+        return {values_box: gr.update(choices=ctl.value_options(), value=p["values"]),
+                tag_del: gr.update(choices=p["custom_values"], value=None), tag_box: ""}
+
+    def on_tag_add(t):
+        try:
+            ctl.add_value_tag(t or "")
+        except ValueError as e:
+            gr.Warning(f"{e}로 적어 주세요." if "1~10" in str(e) else f"{e}예요.")
+            return {sid: gr.skip()}  # 빈 dict는 Gradio가 값 1개로 봐서 오류
+        return _values_ui()
+
+    def on_tag_del(t):
+        if not t:
+            return {sid: gr.skip()}  # 빈 dict는 Gradio가 값 1개로 봐서 오류
+        ctl.remove_value_tag(t)
+        return _values_ui()
+
+    def on_wipe_start():
+        n = len(ctl.list_sessions())
+        if not n:
+            gr.Info("지울 대화가 없어요.")
+            return {sid: gr.skip()}  # 빈 dict는 Gradio가 값 1개로 봐서 오류
+        return {wipe1: gr.update(visible=True), wipe2: gr.update(visible=False),
+                wipe1_md: f"**정말 모든 대화를 지울까요?**\n\n대화 {n}개와 그 분석·사후 점검·위기 기록, "
+                          "저장한 원본 파일까지 모두 지워져요. 되돌릴 수 없어요."}
+
+    def on_wipe_confirm(text):
+        if (text or "").strip() != DELETE_PHRASE:
+            gr.Warning(f'"{DELETE_PHRASE}"를 정확히 입력해 주세요.')
+            return {sid: gr.skip()}  # 빈 dict는 Gradio가 값 1개로 봐서 오류
+        n = ctl.delete_all()
+        gr.Info(f"대화 {n}개를 모두 지웠어요.")
+        return go("settings", {sid: None, wipe1: gr.update(visible=False), wipe2: gr.update(visible=False),
+                                 wipe_text: ""})
+
+    def on_retention(d):
+        ctl.update_settings(retention_days=int(d or 0))
+        gr.Info(f"다음에 앱을 열 때부터 마지막 대화 뒤 {d}일이 지난 원문을 지워요." if d else "원문을 자동으로 지우지 않아요.")
+        return {retention: d}
+
+    def on_export():
+        import tempfile
+        from pathlib import Path
+        path = ctl.export_json(Path(tempfile.mkdtemp()) / f"mwonil_data_{time.strftime('%y%m%d_%H%M')}.json")
+        return {export_file: gr.update(visible=True, value=str(path))}
+
+    def on_name(n):
+        try:
+            ctl.update_settings(assistant_name=n)
+            gr.Info("이름을 바꿨어요")
+        except ValueError:
+            gr.Warning("이름은 1~10자로 적어 주세요.")
+        return {name_box: ctl.settings()["assistant_name"]}
+
+    def on_fup_toggle(on):
+        if on:
+            ctl.update_settings(followup_enabled=1)
+            return {fup_confirm: gr.update(visible=False)}
+        return {fup_confirm: gr.update(visible=True)}
+
+    def on_fup_off(yes):
+        if yes:
+            ctl.update_settings(followup_enabled=0)
+        return {fup_confirm: gr.update(visible=False), fup_toggle: not yes}
+
+    def on_values(v):
+        if len(v) > 2:
+            gr.Warning("중시하는 가치는 2개까지 고를 수 있어요.")
+            v = v[:2]
+        ctl.update_settings(values=v)
+        return {values_box: v}
+
+    def on_media_toggle(on):
+        if on and not ctl.settings()["media_save_enabled"]:
+            return {p05: gr.update(visible=True)}
+        if not on and ctl.settings()["media_save_enabled"]:
+            ctl.update_settings(media_save_enabled=0)
+            gr.Info("이제부터 저장하지 않아요. 이미 저장한 파일은 data/media 폴더에 있어요.")
+        return {sid: gr.skip()}  # 빈 dict는 Gradio가 값 1개로 봐서 오류
+
+    def on_p05(yes):
+        ctl.update_settings(media_save_enabled=int(yes))
+        return {p05: gr.update(visible=False), media_toggle: yes}
+
+    start_btn.click(on_start, outputs=ALL)
+    new_btn.click(on_start, outputs=ALL)
+    for trig in (box.submit, send.click):
+        trig(lambda t: _need((t or "").strip()), box, None, show_progress="hidden", queue=False).success(
+            on_user, [box, sid], [box, chatbot, to_send], show_progress="hidden", queue=False).then(
+            on_reply, [sid, to_send], ALL, show_progress="hidden")
+    mic.stop_recording(_need, mic, None, show_progress="hidden", queue=False).success(
+        on_audio, [mic, sid, box], [box, mic], show_progress="minimal")
+    attach.upload(_need, attach, None, show_progress="hidden", queue=False).success(
+        on_file, attach, ALL, show_progress="hidden")
+    for cam in (cam_img, cam_vid):  # 촬영본을 지울 때(None)도 change가 불리므로 걸러 냄
+        cam.change(_need, cam, None, show_progress="hidden", queue=False).success(
+            lambda f: on_file(f, True), cam, ALL, show_progress="hidden")
+    p04_yes.click(lambda p, s: on_consent(True, p, s), [pending, sid], ALL)
+    p04_no.click(lambda p, s: on_consent(False, p, s), [pending, sid], ALL)
+    end_btn.click(on_quit, None, ALL)
+    goal_btn.click(on_end, sid, ALL, show_progress="hidden")
+    help_back.click(on_help_back, sid, ALL)
+    fa_btn.click(on_false_alarm, sid, None)
+    tone_yes.click(lambda: on_tone_offer(True), None, ALL)
+    tone_no.click(lambda: on_tone_offer(False), None, ALL)
+    for r_ in (tone_chat, tone_set):
+        r_.input(on_tone, r_, ALL)
+    for h in (r02, r02b):
+        h.fb(on_fb, None, None, show_progress="hidden")
+    retention.input(on_retention, retention, ALL)
+    mem_toggle.input(on_mem_toggle, mem_toggle, ALL)
+    mem_del.click(on_mem_del, mem_items, ALL)
+    mem_del_all.click(on_mem_del_all, None, ALL,
+                      js="() => { if (!confirm('기억을 모두 지울까요? 되돌릴 수 없어요.')) throw new Error('취소'); }")
+    export_btn.click(on_export, None, ALL)
+    notif_btn.click(None, js="""() => { if (!('Notification' in window)) { alert('이 브라우저는 알림을 지원하지 않아요.'); return; }
+      Notification.requestPermission().then((p) => alert(p === 'granted' ? '알림을 허용했어요. 점검할 때가 되면 알려 드릴게요.'
+        : '알림이 꺼져 있어요. 브라우저 주소창 왼쪽 설정에서 바꿀 수 있어요.')); }""")
+    tab_home.click(lambda: go("home"), outputs=ALL)
+    tab_new.click(on_start, outputs=ALL)
+    tab_trend.click(on_trend, chips, ALL)
+    tab_set.click(on_settings, outputs=ALL)
+    toggle.input(on_toggle, [toggle, r01_html], [toggle, r02_col, r01, r01_btns, page_md], show_progress="hidden",
+                 queue=False)
+    for b in (other_btn, other_btn2):
+        b.click(lambda s: on_keep(s, "home"), sid, ALL)
+    for b in (again_btn, again_btn2):
+        b.click(lambda s: on_keep(s, "resume"), sid, ALL)
+    chatbot.c_review(on_review, sid, ALL)
+    nav.nav_back(on_back, [sid, dev_ok], ALL)
+    med_btn.click(on_med, med_cat, ALL)
+    help_body_back.click(lambda s: go("chat", {chatbot: chat_view(s), goal_btn: gr.update(visible=ctl.awaiting_goal(s))})
+                         if s else go("home"), sid, ALL)
+    for b, box_ in ((home_title_save, home_title), (title_save, title_box)):
+        b.click(on_user_title, box_, ALL)
+        box_.submit(on_user_title, box_, ALL)
+    logo.click(lambda: go("home"), outputs=ALL)
+    LIST_IN = [list_nonce, sort_dd, dir_dd, sid, list_n]
+    list_nonce.change(refresh, LIST_IN, topics, show_progress="hidden", queue=False)
+    sort_dd.input(lambda k: gr.update(visible=True, value="asc" if k == "name" else "desc"), sort_dd, dir_dd,
+                  show_progress="hidden", queue=False).then(refresh, LIST_IN, topics, show_progress="hidden", queue=False)
+    dir_dd.input(refresh, LIST_IN, topics, show_progress="hidden", queue=False)
+    topics.t_more(lambda n: n + widgets.PAGE, list_n, list_n, show_progress="hidden", queue=False).then(
+        refresh, LIST_IN, topics, show_progress="hidden", queue=False)
+    topics.t_pick(on_pick, None, ALL)
+    topics.t_rename(on_rename, None, ALL)
+    topics.t_remove(on_delete, sid, ALL)
+    nav_dev.click(on_dev, dev_ok, ALL)
+    dev_refresh.click(on_dev, dev_ok, ALL)
+    dev_enter.click(on_dev_login, dev_pw, ALL)
+    dev_pw.submit(on_dev_login, dev_pw, ALL)
+    dev_lock.click(lambda: {**on_dev(False), dev_ok: False}, None, ALL)
+    pw_save.click(on_pw_change, [dev_ok, pw_cur, pw_new, pw_new2], [dev_login_md, pw_cur, pw_new, pw_new2])
+    # 잠긴 상태에서 숨은 버튼이 불려도 아무것도 내주지 않음
+    dev_ping.click(lambda ok: devconsole.ping() if ok else "", dev_ok, dev_ping_md)
+    dev_load.click(lambda ok, f, w: devconsole.tail(f, word=w) if ok else "", [dev_ok, dev_file, dev_word], dev_log,
+                   show_progress="hidden")
+    dev_word.submit(lambda ok, f, w: devconsole.tail(f, word=w) if ok else "", [dev_ok, dev_file, dev_word], dev_log,
+                    show_progress="hidden")
+    nav_trend.click(on_trend, chips, ALL)
+    chips.change(on_trend, chips, ALL)
+    for b, op in ((z_left, "left"), (z_in, "in"), (z_out, "out"), (z_right, "right"), (z_reset, "reset")):
+        b.click(lambda k, r, op=op: on_zoom(op, k, r), [chips, trend_rng], [plot, trend_rng], show_progress="hidden")
+    nav_set.click(on_settings, outputs=ALL)
+    fup_card.click(on_fup, fid, ALL)
+    fup_save.click(on_fup_save, [fid, fup_rank, fup_text, fup_regret], ALL)
+    name_save.click(on_name, name_box, ALL)
+    fup_toggle.input(on_fup_toggle, fup_toggle, ALL)
+    fup_off_yes.click(lambda: on_fup_off(True), outputs=ALL)
+    fup_off_no.click(lambda: on_fup_off(False), outputs=ALL)
+    values_box.input(on_values, values_box, ALL)
+    media_toggle.input(on_media_toggle, media_toggle, ALL)
+    p05_yes.click(lambda: on_p05(True), outputs=ALL)
+    p05_no.click(lambda: on_p05(False), outputs=ALL)
+    tag_add.click(on_tag_add, tag_box, ALL)
+    tag_box.submit(on_tag_add, tag_box, ALL)
+    tag_del_btn.click(on_tag_del, tag_del, ALL)
+    wipe_btn.click(on_wipe_start, None, ALL)
+    wipe1_no.click(lambda: {wipe1: gr.update(visible=False)}, None, ALL)
+    wipe1_yes.click(lambda: {wipe1: gr.update(visible=False), wipe2: gr.update(visible=True), wipe_text: ""}, None, ALL)
+    wipe2_no.click(lambda: {wipe2: gr.update(visible=False), wipe_text: ""}, None, ALL)
+    wipe2_yes.click(on_wipe_confirm, wipe_text, ALL)
+    wipe_text.submit(on_wipe_confirm, wipe_text, ALL)
+    def on_load():
+        n = ctl.apply_retention()  # 보관 기간이 지난 대화 원문 정리
+        if n:
+            gr.Info(f"보관 기간이 지난 대화 {n}개의 원문을 지웠어요. 분석 결과는 남아 있어요.")
+        return go("home")
+    demo.load(on_load, outputs=ALL)
+
+
+def launch_opts(env=os.environ) -> dict:
+    """실행 주소. 기본은 이 PC만(127.0.0.1). 휴대폰 접속은 mobile/serve_lan.ps1이 MWONIL_HOST=0.0.0.0과
+    자체 서명 인증서(HTTPS)를 넣어 줌. 휴대폰 브라우저는 HTTPS여야 마이크·카메라를 허락함."""
+    o = {"server_name": env.get("MWONIL_HOST", "127.0.0.1"), "server_port": int(env.get("MWONIL_PORT", 7860))}
+    if env.get("MWONIL_CERT"):
+        o |= {"ssl_certfile": env["MWONIL_CERT"], "ssl_keyfile": env["MWONIL_KEY"], "ssl_verify": False}
+    return o
+
+
+def main():
+    demo.launch(**launch_opts(), css=render.CSS + widgets.CSS, theme=gr.themes.Default(primary_hue="indigo"))
+
+
+if __name__ == "__main__":
+    main()

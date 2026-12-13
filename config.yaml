@@ -1,0 +1,59 @@
+# 뭔일 설정값 (SDD §7). 1차 반복에서 쓰는 키만 둠, 나머지는 해당 반복에서 추가
+db_path: data/mwonil.db
+
+llm:
+  model: claude-opus-5-5        # 세션 분석, EV-11(LLM 모델 비교) 후 확정
+  turn_model: claude-haiku-5-5  # 턴 위기 검사·응답, EV-11 후 확정
+  # 개발자 콘솔 비용 추정용 단가, USD / 100만 토큰 [입력, 출력] (출처: platform.claude.com 가격 페이지, 2026-12-11 확인)
+  # Haiku 5.5는 입력 10만 토큰 이하 요청 기준, 캐시 할인은 반영하지 않음
+  price_per_mtok:
+    claude-opus-5-5: [4, 20]
+    claude-haiku-5-5: [0.1, 0.5]
+
+assistant:
+  default_name: 뭔일이
+  name_max: 10
+
+# POL §8, 발표 전 최신 번호 재확인
+# 자해·자살 위기 감지 → 자살예방 연락망만 모은 화면 (MVP v0.7.0에서 119는 긴급 연락망으로 옮김)
+contacts:
+  - {name: 자살예방 상담전화, number: "109", desc: "24시간, 누르면 통화 앱에 번호가 입력돼요"}
+  - {name: 정신건강 위기상담, number: "1577-0199", desc: "누르면 통화 앱에 번호가 입력돼요"}
+  - {name: 청소년 상담전화, number: "1388", desc: "청소년·보호자, 누르면 통화 앱에 번호가 입력돼요"}
+# 몸 응급 증상 등 실시간 위급 상황 → 긴급 연락망 화면 (출처: 행정안전부 119 구급신고요령, 정책브리핑 119·112 신고 체계)
+emergency_contacts:
+  - {name: 구급·구조·화재, number: "119", desc: "몸이 위급하면 바로, 누르면 통화 앱에 번호가 입력돼요"}
+  - {name: 경찰 (범죄·위험), number: "112", desc: "누군가 위협하거나 범죄 상황이면, 누르면 통화 앱에 번호가 입력돼요"}
+
+# 2~4차 반복 (SDD §7)
+vad: {silence_sec: 60}
+audio: {stream_every: 0.5, time_limit: 300}
+care:
+  mid: {high_score: 60, high_score_count_7d: 3, rising_sessions: 3, decline_sessions_7d: 2, low_wellbeing: 50}
+dependency:
+  high: {sessions_7d: 7, same_issue_7d: 3}
+  mid: {sessions_7d: 4, same_issue_7d: 2, accept_ratio: 0.8, accept_min: 3}
+followup: {expire_days: 3}
+# 뻔한 조언은 순위 계산 때 후회 점수에 obvious_penalty를 더함, 장기 결과 축은 long_term_weight배로 셈
+mindset: {value_weight: 1.5, buckets: [0.33, 0.66], obvious_penalty: 0.3, long_term_weight: 1.5}
+options: {min: 3, max: 5}
+# MVP v0.12.0 컴패니언 기억 (FR-CMP-02). topic_min·sensitive_min: 지금 대화와 겹치는 정도(0~1) 기준,
+# 민감한 사실(건강·위기)은 지금 대화와 겹칠 때만, 곧 사용자가 그 얘기를 먼저 꺼냈을 때만 넣음 (POL §9-5)
+memory: {max_facts: 30, facts_in_prompt: 8, topics_in_prompt: 3, topic_min: 0.15, sensitive_min: 0.15}
+# MVP v0.13.0 관계 단계 (FR-CMP-04, POL §9-1): 익숙함 = 끝낸 대화 주제·사용 날짜, 신뢰 = 익숙함 + 완료한 사후 점검,
+# idle_days 동안 대화가 없으면 한 단계 내림
+relationship: {familiar_topics: 3, familiar_days: 3, trust_followups: 2, idle_days: 30}
+# MVP v0.9.0 위기 누적 점수 (대화 주제별). threshold 이상이면 자살예방 연락망 화면
+# 명확한 위기(강한 키워드, 근거 있는 LLM 위기 판정)는 한 번에 threshold. warning: 절망·한계 같은 경고 신호,
+# casual: 말버릇 같은 가벼운 죽음 표현. 신호 없는 말마다 decay배로 줄어듦
+# 연락망 화면에서 quick_return_sec 안에 돌아오면 threshold×keep_quick, 늦게 돌아오면 threshold×keep_slow로 낮춤
+crisis_score: {threshold: 100, warning: 50, casual: 15, decay: 0.8, quick_return_sec: 60, keep_quick: 0.2, keep_slow: 0.5}
+media:
+  types: [jpg, jpeg, png, mp4]
+  max_mb: 50
+  max_frames: 5
+  max_image_px: 1568
+  save_dir: data/media
+demo: {followup_now: false}
+stt: {engine: faster-whisper, model: small, compute_type: int8}
+tts: {enabled: false, engine: melo}

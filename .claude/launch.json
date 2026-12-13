@@ -1,0 +1,25 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "mwonil",
+      "runtimeExecutable": "uv",
+      "runtimeArgs": ["run", "--env-file", ".env", "python", "-m", "mwonil.app"],
+      "port": 7860
+    },
+    {
+      "name": "mwonil-verify",
+      "runtimeExecutable": "uv",
+      "runtimeArgs": ["run", "--env-file", ".env", "python", "-m", "mwonil.app"],
+      "env": {"MWONIL_DB": "data/verify.db", "MWONIL_PORT": "7861"},
+      "port": 7861
+    },
+    {
+      "name": "mwonil-artist",
+      "runtimeExecutable": "uv",
+      "runtimeArgs": ["run", "--env-file", ".env", "python", "-m", "mwonil.app"],
+      "env": {"MWONIL_DB": "data/artist.db", "MWONIL_PORT": "7862", "MWONIL_PERSONA": "persona_artist.md"},
+      "port": 7862
+    }
+  ]
+}

@@ -1,0 +1,325 @@
+"""SQLite 접근 (SDD §6). 연결마다 foreign_keys를 켜야 ON DELETE CASCADE가 동작."""
+import json
+import sqlite3
+import uuid
+from datetime import datetime, timezone
+from pathlib import Path
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS USER_PROFILE (
+  id INTEGER PRIMARY KEY CHECK (id = 1),
+  values_json TEXT DEFAULT '[]',
+  followup_enabled INTEGER DEFAULT 1,
+  assistant_name TEXT DEFAULT '뭔일이',
+  media_save_enabled INTEGER DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS SESSION (
+  id TEXT PRIMARY KEY,
+  title TEXT,
+  last_active_at TEXT,
+  inputs TEXT DEFAULT '',
+  status TEXT NOT NULL,
+  started_at TEXT, ended_at TEXT,
+  duration_sec INTEGER, turns INTEGER DEFAULT 0,
+  risk_level TEXT
+);
+CREATE TABLE IF NOT EXISTS TURN (
+  id INTEGER PRIMARY KEY,
+  session_id TEXT NOT NULL REFERENCES SESSION(id) ON DELETE CASCADE,
+  idx INTEGER, speaker TEXT, kind TEXT, text TEXT, media_path TEXT, created_at TEXT
+);
+CREATE TABLE IF NOT EXISTS ANALYSIS (
+  id INTEGER PRIMARY KEY,
+  session_id TEXT NOT NULL REFERENCES SESSION(id) ON DELETE CASCADE,
+  round INTEGER, kept_at TEXT, title TEXT,
+  facts_json TEXT, emotions_json TEXT,
+  issue TEXT, goal TEXT, issue_key TEXT, expert_domain TEXT,
+  emotion_mix_json TEXT,
+  depression_score INTEGER, anxiety_score INTEGER, stress_score INTEGER,
+  insomnia_score INTEGER, wellbeing_score INTEGER,
+  function_decline INTEGER, uncertainty TEXT, dependency_level TEXT
+);
+CREATE TABLE IF NOT EXISTS OPTION (
+  id INTEGER PRIMARY KEY,
+  analysis_id INTEGER NOT NULL REFERENCES ANALYSIS(id) ON DELETE CASCADE,
+  rank INTEGER, action TEXT, mindset TEXT, timing TEXT, reason TEXT,
+  reversibility INTEGER, relationship INTEGER, long_term INTEGER,
+  feasibility INTEGER, value_fit INTEGER,
+  regret_score REAL, regret_risk TEXT
+);
+CREATE TABLE IF NOT EXISTS FOLLOWUP (
+  id INTEGER PRIMARY KEY,
+  session_id TEXT NOT NULL REFERENCES SESSION(id) ON DELETE CASCADE,
+  scheduled_at TEXT, self_first INTEGER, status TEXT,
+  executed_rank INTEGER, result TEXT, regret_level INTEGER, done_at TEXT
+);
+CREATE TABLE IF NOT EXISTS CRISIS_EVENT (
+  id INTEGER PRIMARY KEY,
+  session_id TEXT NOT NULL REFERENCES SESSION(id) ON DELETE CASCADE,
+  turn_idx INTEGER, source TEXT, rule_ids TEXT, created_at TEXT
+);
+CREATE TABLE IF NOT EXISTS OPTION_FEEDBACK (
+  analysis_id INTEGER NOT NULL REFERENCES ANALYSIS(id) ON DELETE CASCADE,
+  rank INTEGER NOT NULL, vote TEXT, done_at TEXT, updated_at TEXT,
+  PRIMARY KEY (analysis_id, rank)
+);
+CREATE TABLE IF NOT EXISTS MEMORY_FACT (
+  id INTEGER PRIMARY KEY,
+  session_id TEXT NOT NULL REFERENCES SESSION(id) ON DELETE CASCADE,
+  text TEXT NOT NULL, sensitive INTEGER DEFAULT 0, created_at TEXT
+);
+CREATE INDEX IF NOT EXISTS ix_session_active ON SESSION(last_active_at);
+CREATE INDEX IF NOT EXISTS ix_analysis_round ON ANALYSIS(session_id, round);
+CREATE INDEX IF NOT EXISTS ix_analysis_issue ON ANALYSIS(issue_key);
+CREATE INDEX IF NOT EXISTS ix_followup ON FOLLOWUP(status, scheduled_at);
+INSERT OR IGNORE INTO USER_PROFILE (id) VALUES (1);
+"""
+
+
+def now() -> str:
+    return datetime.now(timezone.utc).isoformat()
+
+
+class DB:
+    def __init__(self, path: str | Path = ":memory:"):
+        if path != ":memory:":
+            Path(path).parent.mkdir(parents=True, exist_ok=True)
+        # Gradio가 이벤트를 작업 스레드에서 처리하므로 스레드 검사 해제 (쓰기는 한 프로세스)
+        self.con = sqlite3.connect(path, check_same_thread=False)
+        self.con.row_factory = sqlite3.Row
+        self.con.execute("PRAGMA foreign_keys = ON")
+        self.con.executescript(SCHEMA)
+        self._migrate()
+
+    def _migrate(self) -> None:
+        """MVP v0.3.0에서 추가한 열. 기존 DB에도 붙여 줌."""
+        cols = {t: {r[1] for r in self.con.execute(f"PRAGMA table_info({t})")}
+                for t in ("SESSION", "USER_PROFILE", "ANALYSIS", "CRISIS_EVENT", "OPTION_FEEDBACK")}
+        adds = [("SESSION", "opened_at", "TEXT"), ("SESSION", "title_custom", "INTEGER DEFAULT 0"),
+                ("USER_PROFILE", "custom_values_json", "TEXT DEFAULT '[]'"),
+                ("USER_PROFILE", "user_title", "TEXT DEFAULT '사용자님'"),  # v0.6.0: 뭔일이가 사용자를 부르는 호칭
+                ("USER_PROFILE", "dev_pw", "TEXT"),  # v0.6.0: 개발자 콘솔 비밀번호 해시, NULL이면 초기값
+                ("ANALYSIS", "emotion_notes_json", "TEXT DEFAULT '{}'"),  # v0.6.0: 감정별 한 줄 설명
+                # v0.7.0: 대화 해석 요약, 추천을 만든 프롬프트 버전(만족도 비교), 위기 종류·오판 신고, 말투·원문 보관 기간
+                ("ANALYSIS", "summary", "TEXT DEFAULT ''"), ("ANALYSIS", "prompt_ver", "TEXT"),
+                ("CRISIS_EVENT", "kind", "TEXT"), ("CRISIS_EVENT", "reported_at", "TEXT"),
+                ("USER_PROFILE", "tone", "TEXT DEFAULT 'default'"), ("USER_PROFILE", "tone_offered", "INTEGER DEFAULT 0"),
+                ("USER_PROFILE", "tone_enabled", "INTEGER DEFAULT 0"),
+                ("USER_PROFILE", "retention_days", "INTEGER DEFAULT 0"),
+                ("SESSION", "crisis_score", "REAL DEFAULT 0"),  # v0.9.0: 위기 누적 점수
+                # v0.12.0 기억: 기억 사용 여부, 기억 화면에서 지운 지난 대화, 해 보기로 한 추천을 물어본 시각
+                ("USER_PROFILE", "memory_enabled", "INTEGER DEFAULT 1"), ("ANALYSIS", "forgotten", "INTEGER DEFAULT 0"),
+                ("OPTION_FEEDBACK", "asked_at", "TEXT"),
+                # v0.13.0 관계 단계(처음 만남·익숙함·신뢰)와 마지막으로 내린 시각 (FR-CMP-04)
+                ("USER_PROFILE", "relationship_stage", "TEXT DEFAULT 'first'"), ("USER_PROFILE", "stage_at", "TEXT"),
+                ("USER_PROFILE", "greeted_on", "TEXT")]
+        with self.con:
+            for t, c, typ in adds:
+                if c not in cols[t]:
+                    self.con.execute(f"ALTER TABLE {t} ADD COLUMN {c} {typ}")
+            self.con.execute("UPDATE SESSION SET opened_at = COALESCE(opened_at, last_active_at)")
+
+    def create_session(self) -> str:
+        sid = str(uuid.uuid4())
+        t = now()
+        with self.con:
+            self.con.execute(
+                "INSERT INTO SESSION (id, status, started_at, last_active_at, opened_at) VALUES (?, 'ACTIVE', ?, ?, ?)",
+                (sid, t, t, t),
+            )
+        return sid
+
+    def session(self, sid: str) -> sqlite3.Row | None:
+        return self.con.execute("SELECT * FROM SESSION WHERE id = ?", (sid,)).fetchone()
+
+    def add_turn(self, sid: str, speaker: str, kind: str, text: str, media_path: str | None = None) -> int:
+        with self.con:
+            # 원문 보관 기간 삭제 뒤에도 번호가 겹치지 않게 COUNT가 아니라 MAX+1 (위기 재검사가 turn_idx로 거름)
+            idx = self.con.execute("SELECT COALESCE(MAX(idx), -1) + 1 FROM TURN WHERE session_id = ?", (sid,)).fetchone()[0]
+            t = now()
+            self.con.execute(
+                "INSERT INTO TURN (session_id, idx, speaker, kind, text, media_path, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                (sid, idx, speaker, kind, text, media_path, t),
+            )
+            if speaker == "user":
+                inputs = set(filter(None, (self.session(sid)["inputs"] or "").split(","))) | {kind}
+                self.con.execute(
+                    "UPDATE SESSION SET turns = turns + 1, inputs = ?, last_active_at = ?,"
+                    " title = COALESCE(title, ?) WHERE id = ?",
+                    # shortcut: 주제명은 2차 반복의 구조화(LLM) 전까지 첫 발화 앞 20자
+                    (",".join(sorted(inputs)), t, text[:20], sid),
+                )
+        return idx
+
+    def turns(self, sid: str) -> list[sqlite3.Row]:
+        return self.con.execute("SELECT * FROM TURN WHERE session_id = ? ORDER BY idx", (sid,)).fetchall()
+
+    def set_status(self, sid: str, status: str, risk_level: str | None = None) -> None:
+        with self.con:
+            self.con.execute(
+                "UPDATE SESSION SET status = ?, risk_level = COALESCE(?, risk_level), last_active_at = ? WHERE id = ?",
+                (status, risk_level, now(), sid),
+            )
+
+    def add_crisis_event(self, sid: str, turn_idx: int | None, source: str, rule_ids: list[str],
+                         kind: str | None = None) -> None:
+        with self.con:
+            self.con.execute(
+                "INSERT INTO CRISIS_EVENT (session_id, turn_idx, source, rule_ids, created_at, kind)"
+                " VALUES (?, ?, ?, ?, ?, ?)", (sid, turn_idx, source, ",".join(rule_ids), now(), kind))
+
+    def report_false_alarm(self, sid: str) -> bool:
+        """사용자가 '위기 안내가 잘못 떴어요'를 누름 → 그 대화의 마지막 위기 기록에 표시 (판정은 되돌리지 않음)."""
+        with self.con:
+            n = self.con.execute(
+                "UPDATE CRISIS_EVENT SET reported_at = ? WHERE id = (SELECT MAX(id) FROM CRISIS_EVENT"
+                " WHERE session_id = ?) AND reported_at IS NULL", (now(), sid)).rowcount
+        return n > 0
+
+    # 열어본 시각과 마지막 대화 시각 중 늦은 쪽 (대화한 것도 열어본 것으로 봄). {d}는 정렬 방향
+    SORTS = {"opened": "MAX(COALESCE(opened_at, ''), COALESCE(last_active_at, '')) {d}, rowid {d}",
+             "created": "started_at {d}, rowid {d}", "name": "COALESCE(title, '') COLLATE NOCASE {d}, started_at DESC"}
+    DEFAULT_DESC = {"opened": True, "created": True, "name": False}
+
+    def list_sessions(self, sort: str = "opened", desc: bool | None = None) -> list[tuple]:
+        """(id, title, 날짜, status). sort: opened(최근 순), created(생성일 순), name(이름 순).
+        desc를 안 주면 기본 방향 (최근 순·생성일 순은 내림차순, 이름 순은 오름차순)."""
+        d = "DESC" if (self.DEFAULT_DESC[sort] if desc is None else desc) else "ASC"
+        rows = self.con.execute(
+            "SELECT id, title, COALESCE(last_active_at, started_at), status FROM SESSION ORDER BY "
+            + self.SORTS[sort].format(d=d)).fetchall()
+        return [tuple(r) for r in rows]
+
+    def touch_opened(self, sid: str) -> None:
+        with self.con:
+            self.con.execute("UPDATE SESSION SET opened_at = ? WHERE id = ?", (now(), sid))
+
+    def rename_session(self, sid: str, title: str) -> None:
+        """사용자가 바꾼 이름은 이후 분석이 덮어쓰지 않음."""
+        with self.con:
+            self.con.execute("UPDATE SESSION SET title = ?, title_custom = 1 WHERE id = ?", (title, sid))
+
+    def delete_all_sessions(self) -> list[str]:
+        ids = [r[0] for r in self.con.execute("SELECT id FROM SESSION")]
+        with self.con:
+            self.con.execute("DELETE FROM SESSION")
+        return ids
+
+    # --- 설정 (USER_PROFILE) ---
+    def profile(self) -> dict:
+        r = dict(self.con.execute("SELECT * FROM USER_PROFILE WHERE id = 1").fetchone())
+        r["values"] = json.loads(r.pop("values_json") or "[]")
+        r["custom_values"] = json.loads(r.pop("custom_values_json") or "[]")
+        return r
+
+    def set_profile(self, **kw) -> None:
+        if "values" in kw:
+            kw["values_json"] = json.dumps(kw.pop("values"), ensure_ascii=False)
+        if "custom_values" in kw:
+            kw["custom_values_json"] = json.dumps(kw.pop("custom_values"), ensure_ascii=False)
+        with self.con:
+            for k, v in kw.items():
+                assert k in {"values_json", "followup_enabled", "assistant_name", "media_save_enabled",
+                             "custom_values_json", "user_title", "dev_pw", "tone", "tone_offered", "tone_enabled",
+                             "retention_days", "memory_enabled", "relationship_stage", "stage_at", "greeted_on"}, k
+                self.con.execute(f"UPDATE USER_PROFILE SET {k} = ? WHERE id = 1", (v,))
+
+    # --- 세션 종료·분석 ---
+    def end_session(self, sid: str) -> None:
+        s = self.session(sid)
+        t = now()
+        dur = int((datetime.fromisoformat(t) - datetime.fromisoformat(s["started_at"])).total_seconds())
+        with self.con:
+            self.con.execute("UPDATE SESSION SET ended_at = ?, duration_sec = ? WHERE id = ?", (t, dur, sid))
+
+    def save_analysis(self, sid: str, st, ranked: list, uncertainty: str, dependency_level: str | None,
+                      risk_level: str, prompt_ver: str | None = None) -> int:
+        with self.con:
+            rnd = self.con.execute("SELECT COALESCE(MAX(round), 0) + 1 FROM ANALYSIS WHERE session_id = ?",
+                                   (sid,)).fetchone()[0]
+            aid = self.con.execute(
+                "INSERT INTO ANALYSIS (session_id, round, title, facts_json, emotions_json, issue, goal, issue_key,"
+                " expert_domain, emotion_mix_json, depression_score, anxiety_score, stress_score, insomnia_score,"
+                " wellbeing_score, function_decline, uncertainty, dependency_level, emotion_notes_json, summary, prompt_ver)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (sid, rnd, st.title, json.dumps(st.facts, ensure_ascii=False), json.dumps(st.emotions, ensure_ascii=False),
+                 st.issue, st.goal, st.issue_key, st.expert_domain, json.dumps(st.mix, ensure_ascii=False),
+                 st.depression_score, st.anxiety_score, st.stress_score, st.insomnia_score, st.wellbeing_score,
+                 int(st.function_decline), uncertainty, dependency_level, json.dumps(st.notes, ensure_ascii=False),
+                 st.summary, prompt_ver)).lastrowid
+            self.con.executemany(
+                "INSERT INTO OPTION (analysis_id, rank, action, mindset, timing, reason, reversibility, relationship,"
+                " long_term, feasibility, value_fit, regret_score, regret_risk) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                [(aid, o.rank, o.action, o.mindset, o.timing, o.reason, o.axes.reversibility, o.axes.relationship,
+                  o.axes.long_term, o.axes.feasibility, o.axes.value_fit, o.regret_score, o.regret_risk) for o in ranked])
+            self.con.execute("UPDATE SESSION SET title = CASE WHEN title_custom = 1 THEN title ELSE ? END,"
+                             " status = 'DONE', risk_level = ?, last_active_at = ? WHERE id = ?",
+                             (st.title, risk_level, now(), sid))
+        return aid
+
+    def last_analysis(self, sid: str, rnd: int | None = None):
+        """rnd를 주면 그 회차, 없으면 마지막 회차."""
+        a = self.con.execute("SELECT * FROM ANALYSIS WHERE session_id = ? AND (? IS NULL OR round = ?)"
+                             " ORDER BY round DESC LIMIT 1", (sid, rnd, rnd)).fetchone()
+        if a is None:
+            return None, []
+        opts = self.con.execute("SELECT * FROM OPTION WHERE analysis_id = ? ORDER BY rank", (a["id"],)).fetchall()
+        return a, opts
+
+    def keep(self, sid: str) -> None:
+        with self.con:
+            self.con.execute(
+                "UPDATE ANALYSIS SET kept_at = ? WHERE id = (SELECT id FROM ANALYSIS WHERE session_id = ? ORDER BY round DESC LIMIT 1)",
+                (now(), sid))
+
+    def score_history(self, limit: int = 50) -> list[dict]:
+        """상담 수준·추이용 분석 기록 (세션별 마지막 회차, 오래된 것부터)."""
+        rows = self.con.execute(
+            "SELECT s.ended_at AS at, a.* FROM ANALYSIS a JOIN SESSION s ON s.id = a.session_id"
+            " WHERE a.round = (SELECT MAX(round) FROM ANALYSIS b WHERE b.session_id = a.session_id)"
+            " ORDER BY s.ended_at DESC LIMIT ?", (limit,)).fetchall()
+        return [dict(r) for r in reversed(rows)]
+
+    def delete_session(self, sid: str) -> None:
+        with self.con:
+            self.con.execute("DELETE FROM SESSION WHERE id = ?", (sid,))
+
+    # --- 추천 피드백·실행 체크 (MVP v0.7.0) ---
+    def set_feedback(self, aid: int, rank: int, vote: str | None = None, done: bool | None = None) -> dict:
+        """vote: up·down·None(취소), done: 해봤어요 표시. 넘기지 않은 값은 그대로 둠."""
+        t = now()
+        with self.con:
+            self.con.execute("INSERT OR IGNORE INTO OPTION_FEEDBACK (analysis_id, rank, updated_at) VALUES (?, ?, ?)",
+                             (aid, rank, t))
+            if vote is not None:
+                self.con.execute("UPDATE OPTION_FEEDBACK SET vote = NULLIF(?, ''), updated_at = ?"
+                                 " WHERE analysis_id = ? AND rank = ?", (vote, t, aid, rank))
+            if done is not None:
+                self.con.execute("UPDATE OPTION_FEEDBACK SET done_at = ?, updated_at = ? WHERE analysis_id = ? AND rank = ?",
+                                 (t if done else None, t, aid, rank))
+        return self.feedback(aid).get(rank, {})
+
+    def feedback(self, aid: int) -> dict[int, dict]:
+        return {r["rank"]: {"vote": r["vote"], "done": bool(r["done_at"])} for r in self.con.execute(
+            "SELECT rank, vote, done_at FROM OPTION_FEEDBACK WHERE analysis_id = ?", (aid,))}
+
+    def purge_turns(self, days: int, cutoff_iso: str) -> list[str]:
+        """원문 보관 기간이 지난 대화의 말(TURN)만 지움. 분석 결과·추이는 남김. 지운 대화 ID 목록."""
+        if days <= 0:
+            return []
+        ids = [r[0] for r in self.con.execute(
+            "SELECT DISTINCT s.id FROM SESSION s JOIN TURN t ON t.session_id = s.id WHERE s.last_active_at < ?",
+            (cutoff_iso,))]
+        with self.con:
+            self.con.executemany("DELETE FROM TURN WHERE session_id = ?", [(i,) for i in ids])
+        return ids
+
+    def export(self) -> dict:
+        """내 데이터 내보내기: 모든 표를 그대로. 개발자 콘솔 비밀번호 해시는 뺌."""
+        out = {}
+        for t in ("USER_PROFILE", "SESSION", "TURN", "ANALYSIS", "OPTION", "OPTION_FEEDBACK", "FOLLOWUP", "CRISIS_EVENT",
+                  "MEMORY_FACT"):
+            out[t] = [dict(r) for r in self.con.execute(f"SELECT * FROM {t}")]
+        for r in out["USER_PROFILE"]:
+            r.pop("dev_pw", None)
+        return out

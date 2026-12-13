@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8">
+<!-- Render one screen per PNG: open sb_screens.html#H01 (H01 C01 R01 R02 T01 F01 S01 E01 P00) at window 400x820, scale 2 -->
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{width:400px;height:820px;background:#fff;font-family:"Noto Sans KR",sans-serif;color:#1f2433;display:flex;flex-direction:column;align-items:center;padding-top:14px}
+.screen{display:none}.screen:target{display:block}
+.cap{text-align:center;font-size:13px;font-weight:700;color:#6b7080;margin-bottom:6px}
+.ph{position:relative;width:360px;height:760px;border:3px solid #1f2433;border-radius:34px;overflow:hidden;background:#F7F7FB;display:flex;flex-direction:column}
+.ph.dark{background:#111827;color:#fff}
+.rk{display:inline-flex;width:22px;height:22px;border-radius:50%;background:#EEEBFD;color:#4F46E5;font-weight:800;font-size:12px;align-items:center;justify-content:center;margin-right:6px}
+.rk.one{background:#4F46E5;color:#fff}.ph.safe{background:#FDE7D9}
+.bar{height:26px;font-size:11px;padding:6px 22px;display:flex;justify-content:space-between;color:#6b7080}
+.dark .bar{color:#9ca3af}
+.gnb{display:flex;border-bottom:1px solid #e3e4ec;background:#fff}
+.gnb div{flex:1;text-align:center;font-size:13px;padding:8px 0;color:#9ca3af}
+.gnb .on{color:#4F46E5;font-weight:700;border-bottom:2px solid #4F46E5}
+.body{flex:1;padding:12px 16px;display:flex;flex-direction:column;gap:10px;overflow:hidden}
+.foot{font-size:9.5px;line-height:1.4;text-align:center;color:#9ca3af;padding:6px 14px;border-top:1px solid #e3e4ec}
+.dark .foot{border-color:#374151;color:#6b7280}.safe .foot{border-color:#f5c9ad;color:#b45309}
+.a{position:relative}
+.m{position:absolute;left:-14px;top:-6px;width:20px;height:20px;border-radius:50%;background:#E11D48;color:#fff;font-size:11px;font-weight:800;font-style:normal;display:flex;align-items:center;justify-content:center;z-index:3}
+.card{background:#fff;border:1px solid #e3e4ec;border-radius:14px;padding:10px 12px;font-size:12.5px}
+.card b{font-size:13px}
+.lbl{font-size:11px;color:#6b7080;margin-bottom:4px}
+.btn{background:#4F46E5;color:#fff;border-radius:12px;text-align:center;padding:10px;font-size:13.5px;font-weight:700}
+.btn.ghost{background:#fff;color:#4F46E5;border:1px solid #c7c4f5}
+.call{height:150px;border-radius:24px;background:#4F46E5;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;font-size:18px;font-weight:800}
+.input{display:flex;gap:6px}.input div{flex:1;border:1px solid #d6d7e0;border-radius:10px;padding:8px 10px;font-size:12px;color:#9ca3af;background:#fff}
+.input span{background:#4F46E5;color:#fff;border-radius:10px;padding:8px 10px;font-size:12px}
+.row{display:flex;justify-content:space-between;font-size:12px;padding:4px 0;border-bottom:1px dashed #e3e4ec}
+.row:last-child{border:none}
+.tag{display:inline-block;border-radius:10px;padding:2px 8px;font-size:11px;margin:2px 2px 0 0;background:#EEEBFD;color:#4F46E5}
+.low{background:#14B8A6;color:#fff}.mid{background:#F59E0B;color:#fff}.high{background:#F87171;color:#fff}
+.peach{background:#FDE7D9;border-color:#f5c9ad;color:#9A3412}
+.bub{max-width:78%;border-radius:14px;padding:8px 10px;font-size:12.5px}
+.bub.ai{background:#fff;border:1px solid #e3e4ec}.bub.me{background:#4F46E5;color:#fff;align-self:flex-end}
+.round{width:54px;height:54px;border-radius:50%;background:#374151;display:flex;align-items:center;justify-content:center}
+.round.red{background:#DC2626}
+svg{display:block}
+.chk{display:flex;gap:6px;align-items:center;font-size:12.5px;padding:3px 0}
+.box{width:15px;height:15px;border:1.5px solid #9ca3af;border-radius:4px}
+.seg{display:flex;gap:6px}.seg div{flex:1;text-align:center;border:1px solid #d6d7e0;border-radius:10px;padding:6px;font-size:12px;background:#fff}
+.seg .on{border-color:#4F46E5;color:#4F46E5;font-weight:700;background:#EEEBFD}
+.tog{width:40px;height:22px;border-radius:11px;background:#4F46E5;position:relative}.tog::after{content:"";position:absolute;right:3px;top:3px;width:16px;height:16px;border-radius:50%;background:#fff}
+.tel{display:flex;justify-content:space-between;align-items:center;background:#fff;border:1px solid #f5c9ad;border-radius:14px;padding:12px 14px;font-size:13px}
+.tel b{font-size:20px;color:#9A3412}
+.dim{position:absolute;inset:0;background:rgba(17,24,39,.45);display:flex;align-items:center;justify-content:center;z-index:2}
+.dlg{width:270px;background:#fff;border-radius:16px;padding:16px;font-size:13px;text-align:center;display:flex;flex-direction:column;gap:10px}
+.top{display:flex;align-items:center;gap:10px;padding:8px 16px;background:#fff;border-bottom:1px solid #e3e4ec;font-weight:700;font-size:14px}
+.ham{font-size:18px;color:#1f2433}
+.tg{display:flex;background:#ECECF3;border-radius:12px;padding:3px}.tg div{flex:1;text-align:center;font-size:12.5px;padding:6px;border-radius:9px;color:#6b7080}.tg .on{background:#4F46E5;color:#fff;font-weight:700}
+.scrim{position:absolute;inset:0;background:rgba(17,24,39,.45);z-index:4}
+.drw{position:absolute;top:0;bottom:0;left:0;width:232px;background:#fff;z-index:5;padding:38px 12px 12px;display:flex;flex-direction:column;gap:3px;border-radius:0 18px 18px 0}
+.ni{font-size:13px;padding:8px 10px;border-radius:20px}.ni.on{background:#EEEBFD;color:#4F46E5;font-weight:700}
+.si{font-size:12.5px;padding:6px 10px;border-radius:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.si small{display:block;font-size:10px;color:#9ca3af}
+.ix{display:flex;align-items:center;gap:8px;font-size:12px;margin:5px 0}.ix span{width:82px}.ix b{width:24px;text-align:right}
+.ix .tr{flex:1;height:9px;border-radius:5px;background:#ECECF3;overflow:hidden}.ix .tr i{display:block;height:100%}
+.tog.off::after{right:auto;left:3px}
+</style></head><body>
+
+<!-- H01 -->
+<div class="screen" id="H01"><div class="cap">H01 홈 (사이드바 열림)</div><div class="ph">
+<div class="bar"><span>9:41</span><span></span></div>
+<div class="top"><span class="ham">☰</span>뭔일</div>
+<div class="body">
+ <div class="a card peach"><i class="m" style="left:auto;right:-6px;z-index:6">1</i><b>사후 점검</b> · 12/01 친구와 다툰 뒤 연락 고민<br>지난번 그 일, 어떻게 되셨어요? <span style="float:right">›</span></div>
+ <div class="a call" style="height:190px"><i class="m" style="left:auto;right:-6px;z-index:6">2</i><div style="font-size:30px">?</div>뭔일있어요?<div style="font-size:11.5px;font-weight:400;opacity:.85">말로, 글로, 사진으로 들려주세요</div></div>
+</div><div class="foot" style="visibility:hidden">&nbsp;</div>
+<div class="scrim"></div>
+<div class="drw"><div class="a"><i class="m" style="left:-8px;top:-24px">3</i></div>
+ <div class="btn" style="padding:8px;font-size:13px;margin-bottom:6px">+ 새 상담</div>
+ <div class="ni on">⌂ 홈</div><div class="ni">↗ 마음 추이</div><div class="ni">⚙ 설정</div>
+ <div style="border-top:1px solid #e3e4ec;margin:6px 0"></div>
+ <div class="lbl" style="padding-left:10px">최근 상담</div>
+ <div class="si">팀장님 피드백 듣고 속상한 일<small>12/07</small></div>
+ <div class="si">자동차 접촉사고 후 합의 고민<small>12/05</small></div>
+ <div class="si">친구와 다툰 뒤 연락 고민<small>12/01</small></div>
+</div></div></div>
+
+<!-- C01 -->
+<div class="screen" id="C01"><div class="cap">C01 대화</div><div class="ph">
+<div class="bar"><span>9:41</span><span></span></div>
+<div class="a" style="display:flex;justify-content:space-between;align-items:center;padding:8px 18px;background:#fff;border-bottom:1px solid #e3e4ec"><i class="m" style="left:4px">1</i><span style="font-weight:700;margin-left:12px">뭔일이</span><span style="background:#DC2626;color:#fff;border-radius:10px;padding:4px 10px;font-size:12px">종료</span></div>
+<div class="body" style="gap:7px">
+ <div class="a" style="display:flex;flex-direction:column;gap:7px"><i class="m">2</i>
+  <div class="bub ai" style="font-size:10.5px;color:#6b7080;max-width:92%">본 서비스를 통해 제공되는 정보나 결과는 참고용이며, 전문가의 상담을 대체하지 못하고 오류가 있을 수 있음을 유의해 주시기 바랍니다.</div>
+  <div class="bub me">친구랑 약속 취소 문제로 크게 싸웠어요.</div>
+  <div class="bub me" style="padding:5px"><div style="width:120px;height:56px;border-radius:9px;background:#c7c4f5;display:flex;align-items:center;justify-content:center;font-size:11px;color:#4F46E5">📷 메시지 캡처</div></div>
+  <div class="bub ai">언제부터 말다툼으로 번졌는데요?</div>
+  <div class="bub me">어제 저녁 통화하다가요.</div>
+  <div class="a bub ai" style="border:1.5px solid #4F46E5"><i class="m" style="left:-16px">3</i>정확히 하자면, 사용자님의 현재 목표가 '다툰 친구와 서둘러 화해하기'인 거죠?<div style="display:flex;gap:6px;margin-top:6px"><span class="tag" style="background:#4F46E5;color:#fff">네, 분석해 주세요</span><span class="tag">아니에요</span></div></div></div>
+ <div class="a" style="font-size:11px;color:#6b7080;background:#fff;border:1px dashed #c7c4f5;border-radius:10px;padding:5px 9px"><i class="m">4</i>🎙 듣는 중 · "어제 저녁 통화하다가요"<div style="font-size:10px;color:#9ca3af">마이크 재클릭 또는 무음 60초면 턴 종료</div></div>
+ <div class="a" style="margin-top:auto;display:flex;gap:5px;align-items:center"><i class="m">5</i>
+  <span style="width:32px;height:32px;border-radius:50%;background:#EEEBFD;color:#4F46E5;display:flex;align-items:center;justify-content:center;font-size:18px">+</span>
+  <span style="width:32px;height:32px;border-radius:50%;background:#EEEBFD;display:flex;align-items:center;justify-content:center;font-size:14px">📷</span>
+  <span style="width:32px;height:32px;border-radius:50%;background:#4F46E5;color:#fff;display:flex;align-items:center;justify-content:center"><svg width="17" height="17" viewBox="0 0 24 24"><path fill="currentColor" d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.9V21h2v-3.1A7 7 0 0 0 19 11z"/></svg></span>
+  <div class="input" style="flex:1"><div>메시지 입력</div><span>보내기</span></div></div>
+</div><div class="foot">참고용 정보이며 오류가 있을 수 있고, 전문가 상담을 대체하지 않습니다.</div></div></div>
+
+<!-- R01 -->
+<div class="screen" id="R01"><div class="cap">R01 멘탈 스테이터스</div><div class="ph">
+<div class="bar"><span>9:41</span><span></span></div>
+<div class="body">
+ <div class="a tg"><i class="m">1</i><div>마인드셋 추천</div><div class="on">멘탈 스테이터스</div></div>
+ <div class="a card" style="display:flex;justify-content:space-around;text-align:center"><i class="m">2</i><div><div class="lbl">상담 길이</div><b>12분</b></div><div><div class="lbl">대화 턴</div><b>9회</b></div></div>
+ <div class="a card"><i class="m">3</i><div class="lbl">이번 상담 지수 (0~100)</div><div class="ix"><span>우울도</span><div class="tr"><i style="width:22%;background:#818CF8"></i></div><b>22</b></div><div class="ix"><span>불안도</span><div class="tr"><i style="width:58%;background:#F59E0B"></i></div><b>58</b></div><div class="ix"><span>스트레스</span><div class="tr"><i style="width:64%;background:#F87171"></i></div><b>64</b></div><div class="ix"><span>수면 불편도</span><div class="tr"><i style="width:30%;background:#94A3B8"></i></div><b>30</b></div><div class="ix"><span>웰빙 ↑좋음</span><div class="tr"><i style="width:44%;background:#14B8A6"></i></div><b>44</b></div><div style="font-size:10.5px;color:#9ca3af;text-align:center;margin-top:2px">진단이 아닌 추이 참고용</div></div>
+ <div class="a card"><i class="m">4</i><div class="lbl">감정 비중</div>
+  <div style="display:flex;height:14px;border-radius:7px;overflow:hidden;margin:4px 0"><div style="width:50%;background:#818CF8"></div><div style="width:30%;background:#F59E0B"></div><div style="width:20%;background:#94A3B8"></div></div>
+  <div style="font-size:11px;color:#6b7080">서운함 50 · 불안 30 · 답답함 20</div></div>
+ <div class="a btn ghost" style="margin-top:auto"><i class="m">5</i>더 얘기하기</div>
+</div><div class="foot">참고용 정보이며 오류가 있을 수 있고, 전문가 상담을 대체하지 않습니다.</div></div></div>
+
+<!-- R02 -->
+<div class="screen" id="R02"><div class="cap">R02 마인드셋 추천</div><div class="ph">
+<div class="bar"><span>9:41</span><span></span></div>
+<div class="body" style="gap:6px;padding-top:10px">
+ <div class="a tg"><i class="m">1</i><div class="on">마인드셋 추천</div><div>멘탈 스테이터스</div></div>
+ <div class="a card" style="font-size:11.5px;padding:7px 12px"><i class="m">2</i><b>상황 정리 ▾</b> 쟁점: 먼저 연락해야 하는가</div>
+ <div class="a card peach" style="font-size:11px;padding:6px 12px"><i class="m">3</i><b>전문 상담 권유</b> (해당 시) 요즘 힘든 날이 이어지고 있어요.</div>
+ <div class="a" style="display:flex;flex-direction:column;gap:5px"><i class="m">4</i>
+  <div class="card" style="border:2px solid #4F46E5;position:relative;padding:7px 12px"><span class="a" style="position:absolute;right:10px;top:7px"><i class="m" style="left:-24px">5</i><span class="tag" style="background:#4F46E5;color:#fff">추천</span></span><span class="rk one">1</span><b>밥 먼저 먹기</b> <span class="tag low">오늘</span><br><span style="font-size:11px;color:#6b7080">몸부터 돌보는 마음</span> <span class="tag low">후회 가능성 낮음</span><div style="font-size:11px;color:#4F46E5;font-weight:600;margin-top:2px">화내느라 지친 몸부터 챙겨야 말이 덜 날카로워져요.</div></div>
+  <div class="card" style="padding:7px 12px"><span class="rk">2</span><b>서로 아는 친구에게 상담받기</b> <span class="tag">이번 주</span> <span class="tag low">낮음</span><div style="font-size:10.5px;color:#6b7080">양쪽을 다 아는 사람의 조언이라 정확해요.</div></div>
+  <div class="card" style="padding:7px 12px"><span class="rk">3</span><b>부모님께 상담받기</b> <span class="tag">이번 주</span> <span class="tag mid">중간</span><div style="font-size:10.5px;color:#6b7080">친구분을 잘 모르시면 조언이 빗나갈 수 있어요.</div></div>
+  <div class="card" style="padding:7px 12px"><span class="rk">4</span><b>지금 바로 전화해서 사과하기</b> <span class="tag high">높음</span><div style="font-size:10.5px;color:#6b7080">감정이 남아 있어 또 싸우게 되지 않을까요?</div></div></div>
+ <div class="a" style="font-size:10.5px;color:#6b7080;padding-left:12px"><i class="m">6</i>유사 사례 패턴 기준 · 상대 반응에 따라 결과가 달라질 수 있음</div>
+ <div class="a" style="font-size:10.5px;color:#9A3412;padding-left:12px"><i class="m">7</i>이 부분은 전문가와 꼭 함께 확인해 보세요 (해당 시)</div>
+ <div class="a btn ghost"><i class="m">8</i>더 얘기하기</div><div style="text-align:center;font-size:10.5px;color:#9ca3af;margin:-4px 0">누르면 아래 2개로 바뀜</div><div class="a" style="display:flex;gap:6px"><i class="m">9</i><div class="btn ghost" style="flex:1;font-size:12px;padding:8px">다른 주제도 있어</div><div class="btn ghost" style="flex:1;font-size:12px;padding:8px">좀 달라. 다시 얘기할게</div></div>
+</div><div class="foot">참고용 정보이며 오류가 있을 수 있고, 전문가 상담을 대체하지 않습니다.</div></div></div>
+
+<!-- T01 -->
+<div class="screen" id="T01"><div class="cap">T01 마음 추이</div><div class="ph">
+<div class="bar"><span>9:41</span><span></span></div>
+<div class="top"><span class="ham">☰</span>마음 추이</div>
+<div class="body" style="gap:8px">
+ <div class="a card" style="font-size:11px;padding:8px 10px"><i class="m">1</i><div class="lbl">어제 대비 · 지난주 대비</div>
+  <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:2px 8px"><span>우울 <b>−4</b> · <b>−8</b></span><span>불안 <b style="color:#DC2626">+6</b> · <b>+2</b></span><span>스트레스 <b>−3</b> · <b>−5</b></span><span>수면 <b>0</b> · <b>−2</b></span><span>웰빙 <b>+5</b> · <b>+7</b></span></div></div>
+ <div class="a card"><i class="m">2</i><div class="lbl">최근 7일 · 진단이 아닌 추이 참고용</div>
+  <div style="margin-bottom:4px"><span class="tag" style="background:#818CF8;color:#fff">우울도</span><span class="tag" style="background:#F59E0B;color:#fff">불안도</span><span class="tag" style="background:#fff;border:1px solid #d6d7e0;color:#6b7080">스트레스</span><span class="tag" style="background:#fff;border:1px solid #d6d7e0;color:#6b7080">수면</span><span class="tag" style="background:#fff;border:1px solid #d6d7e0;color:#6b7080">웰빙</span></div>
+  <svg width="300" height="100" viewBox="0 0 300 110"><g stroke="#e3e4ec"><line x1="20" y1="10" x2="290" y2="10"/><line x1="20" y1="50" x2="290" y2="50"/><line x1="20" y1="90" x2="290" y2="90"/></g>
+  <polyline fill="none" stroke="#818CF8" stroke-width="2.5" points="25,70 70,62 115,66 160,58 205,64 250,60 290,62"/>
+  <polyline fill="none" stroke="#F59E0B" stroke-width="2.5" points="25,52 70,48 115,40 160,44 205,36 250,34 290,30"/>
+  <circle cx="160" cy="58" r="3.5" fill="#fff" stroke="#818CF8" stroke-width="2"/>
+  <g font-size="9" fill="#9ca3af"><text x="18" y="105">12/01</text><text x="150" y="105">12/04</text><text x="268" y="105">12/07</text></g></svg></div>
+ <div class="a card"><i class="m">3</i><div class="lbl">감정 분포 (7일)</div>
+  <div style="display:flex;height:14px;border-radius:7px;overflow:hidden"><div style="width:35%;background:#818CF8"></div><div style="width:30%;background:#F59E0B"></div><div style="width:20%;background:#94A3B8"></div><div style="width:15%;background:#14B8A6"></div></div>
+  <div style="font-size:11px;color:#6b7080;margin-top:3px">서운함 35 · 불안 30 · 답답함 20 · 안도 15</div></div>
+ <div class="a card"><i class="m">4</i><div class="lbl">사후 점검 결과</div>
+  <div class="row"><span>12/01 친구와 다툰 뒤 연락 고민</span><span>1순위 · 후회 2/5</span></div></div>
+ <div class="a btn ghost"><i class="m">5</i>이미지로 저장</div>
+</div><div class="foot" style="visibility:hidden">&nbsp;</div></div></div>
+
+<!-- F01 -->
+<div class="screen" id="F01"><div class="cap">F01 사후 점검</div><div class="ph">
+<div class="bar"><span>9:41</span><span></span></div>
+<div class="body">
+ <div class="a card"><i class="m">1</i><div class="lbl">12/01 상담</div><b>먼저 연락해야 하는가</b><br><span class="tag">1순위 · 밥 먼저 먹기</span><span class="tag">2순위 · 서로 아는 친구에게 상담받기</span></div>
+ <div class="a bub ai" style="max-width:100%"><i class="m">2</i>지난번 그 일, 어떻게 되셨어요?<div style="font-size:10.5px;color:#9ca3af;margin-top:3px">의존 수준 높음이면 "이번엔 사용자님 생각부터 들려주실래요?"</div></div>
+ <div class="a"><i class="m">3</i><div class="lbl">실행한 항목</div><div class="seg"><div class="on">1순위</div><div>2순위</div><div>3순위</div><div>4순위</div><div>안 함</div></div></div>
+ <div class="a"><i class="m">4</i><div class="lbl">어떻게 되셨어요?</div><div class="input"><div style="height:56px">밥 먹고 진정한 뒤 연락했더니 화해했어요</div></div></div>
+ <div class="a"><i class="m">5</i><div class="lbl">후회 정도</div><div class="seg"><div>1</div><div class="on">2</div><div>3</div><div>4</div><div>5</div></div></div>
+ <div class="a btn" style="margin-top:auto"><i class="m">6</i>기록하기</div>
+</div><div class="foot">참고용 정보이며 오류가 있을 수 있고, 전문가 상담을 대체하지 않습니다.</div></div></div>
+
+<!-- S01 -->
+<div class="screen" id="S01"><div class="cap">S01 설정</div><div class="ph">
+<div class="bar"><span>9:41</span><span>뭔일</span></div>
+<div class="top"><span class="ham">☰</span>설정</div>
+<div class="body">
+ <div class="a card"><i class="m">1</i><b>조력자 이름</b><div style="font-size:11px;color:#6b7080;margin-bottom:5px">대화에서 부를 이름 (1~10자)</div><div class="input"><div style="color:#1f2433">뭔일이</div><span>저장</span></div></div>
+ <div class="a card" style="display:flex;justify-content:space-between;align-items:center"><i class="m">2</i><div><b>사후 점검</b><div style="font-size:11px;color:#6b7080">상담 뒤 결과를 여쭤볼게요</div></div><div class="tog"></div></div>
+ <div class="a card"><i class="m">3</i><b>중시하는 가치</b> <span style="font-size:11px;color:#6b7080">(최대 2개)</span>
+  <div class="chk"><div class="box" style="background:#4F46E5;border-color:#4F46E5"></div>관계</div>
+  <div class="chk"><div class="box"></div>안정</div>
+  <div class="chk"><div class="box"></div>성장</div></div>
+ <div class="a card" style="display:flex;justify-content:space-between;align-items:center"><i class="m">4</i><div><b>입력 원본 저장</b><div style="font-size:11px;color:#6b7080">음성 녹음과 여기서 찍은 사진·영상을 이 기기에 저장</div></div><div class="tog off" style="background:#C9CBD6"></div></div>
+ <div class="a" style="font-size:11.5px;color:#6b7080;padding:0 4px 0 12px"><i class="m">5</i>대화 기록은 이 기기에만 저장돼요. 원본 음성·사진·영상은 저장을 켠 경우만 이 기기에 저장해요.</div>
+</div><div class="foot" style="visibility:hidden">&nbsp;</div></div></div>
+
+<!-- E01 -->
+<div class="screen" id="E01"><div class="cap">E01 도움 안내</div><div class="ph safe">
+<div class="bar"><span>9:41</span><span></span></div>
+<div class="body" style="gap:12px">
+ <div class="a" style="text-align:center;margin:20px 0 6px;color:#9A3412"><i class="m">1</i><div style="font-size:19px;font-weight:800;line-height:1.5">지금 많이 힘드셨겠어요.<br>혼자 견디지 않으셔도 돼요.</div></div>
+ <div class="a" style="display:flex;flex-direction:column;gap:8px"><i class="m">2</i>
+  <div class="tel"><span>자살예방 상담전화</span><b>109</b></div>
+  <div class="tel"><span>정신건강 위기상담</span><b>1577-0199</b></div>
+  <div class="tel"><span>청소년 상담전화</span><b>1388</b></div>
+  <div class="tel"><span>응급</span><b>119</b></div></div>
+ <div class="a" style="text-align:center;margin-top:auto;margin-bottom:6px;font-size:13px;color:#9A3412;text-decoration:underline"><i class="m" style="left:90px">3</i>나중에 보기</div>
+</div><div class="foot" style="visibility:hidden">&nbsp;</div></div></div>
+
+<!-- P00 popups -->
+<div class="screen" id="P00"><div class="cap">P01 · P02 · P03 · P04 · P05 팝업·토스트</div><div class="ph">
+<div class="bar"><span>9:41</span><span></span></div>
+<div class="body" style="gap:8px;padding-top:6px">
+ <div class="dlg" style="border:1px solid #e3e4ec;margin:0 auto;padding:10px;gap:7px"><b>P01 마이크 권한 안내</b><div>마이크를 쓸 수 없어서 글로 이어갈게요.</div><div class="btn" style="padding:7px">글로 입력하기</div></div>
+ <div class="dlg" style="border:1px solid #e3e4ec;margin:0 auto;padding:10px;gap:6px"><b>P02 분석 중</b>
+  <div style="width:30px;height:30px;border-radius:50%;border:4px solid #EEEBFD;border-top-color:#4F46E5;margin:0 auto"></div>
+  <div>정리하는 중이에요 <span style="font-size:11px;color:#9ca3af">(20초 초과 시 취소)</span></div></div>
+ <div class="dlg" style="border:1px solid #e3e4ec;margin:0 auto;padding:10px;gap:7px"><b>P04 사진·영상 전송 동의</b><div style="font-size:12px">분석을 위해 이 파일을 외부 AI로 보내요. 얼굴·번호판·문서 내용이 함께 전송될 수 있어요.</div><div style="display:flex;gap:6px"><div class="btn ghost" style="flex:1;padding:7px">보내지 않기</div><div class="btn" style="flex:1;padding:7px">동의하고 보내기</div></div></div>
+ <div class="dlg" style="border:1px solid #e3e4ec;margin:0 auto;padding:10px;gap:7px"><b>P05 원본 저장 동의</b><div style="font-size:12px">음성 녹음과 여기서 찍은 사진·영상을 이 기기에 저장할게요. 외부로는 보내지 않아요.</div><div style="display:flex;gap:6px"><div class="btn ghost" style="flex:1;padding:7px">취소</div><div class="btn" style="flex:1;padding:7px">저장할게요</div></div></div>
+ <div style="margin:0 auto;width:280px"><div class="lbl" style="text-align:center">P03 오류 토스트</div>
+  <div style="background:#1f2433;color:#fff;border-radius:12px;padding:9px 14px;font-size:12.5px;text-align:center">정리하다 문제가 생겼어요. 잠시 후 다시 해 주실래요?</div></div>
+</div><div class="foot" style="visibility:hidden">&nbsp;</div></div></div>
+
+</body></html>

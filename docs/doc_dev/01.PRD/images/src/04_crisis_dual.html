@@ -1,0 +1,23 @@
+<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8"><link rel="stylesheet" href="_base.css"><style>
+body{width:1100px;height:370px}
+.row{display:flex;align-items:center;gap:22px;margin-top:30px}
+.col{display:flex;flex-direction:column;gap:18px}
+.b{border-radius:18px;border:2.5px solid;padding:16px 20px;text-align:center}
+.b b{display:block;font-size:18px}.b span{display:block;font-size:13px;color:#6b7080;margin-top:6px}
+.p{border-color:#5B4BDB;background:#EEEBFD;width:300px}
+.or{width:84px;height:84px;border-radius:50%;background:#E2725B;color:#fff;font-size:24px;font-weight:800;line-height:84px;text-align:center}
+.out{width:440px;text-align:left}.out b{display:inline;font-size:17px}.out span{display:inline;margin-left:10px;font-size:14px;color:#1f2433}
+.r{border-color:#E2725B;background:#FDECE8}.r b{color:#E2725B}.g{border-color:#2BA08E;background:#E2F4F1}.g b{color:#2BA08E}
+.ar{color:#6b7080;font-size:22px}
+.note{margin-top:28px;text-align:center;color:#6b7080;font-size:14px}
+</style></head><body>
+<h1>위기 감지 이중 안전장치</h1>
+<div class="row">
+<div class="col"><div class="b p"><b>1 규칙 키워드</b><span>위기 표현 사전 · 토큰 사용 없음</span></div>
+<div class="b p"><b>2 LLM 문맥 판단</b><span>돌려 말한 표현까지 · 새 텍스트만 경량 모델</span></div></div>
+<div class="ar">➜</div><div class="or">OR</div><div class="ar">➜</div>
+<div class="col"><div class="b out r"><b>위기</b><span>추천 중단 · 안내 음성 · 도움 안내 화면</span></div>
+<div class="b out g"><b>위기 아님</b><span>되묻기 · 목표 확인 · 분석 계속</span></div></div>
+</div>
+<div class="note">매 턴 + 세션 분석 전 재검사 · 둘 중 하나라도 양성이면 위기 · 미탐 최소화 우선</div>
+</body></html>

@@ -1,0 +1,31 @@
+<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8"><link rel="stylesheet" href="_base.css"><style>
+body{width:1200px;height:470px;padding:20px 40px}
+.cols{display:flex;gap:36px;margin-top:28px}
+.col{flex:1;border-radius:22px;overflow:hidden;height:350px}
+.head{display:flex;justify-content:space-between;align-items:baseline;padding:16px 24px;color:#fff}
+.head b{font-size:26px;font-weight:800}.head span{font-size:14px}
+.items{padding:16px 18px;display:flex;flex-direction:column;gap:9px}
+.item{background:#fff;border-radius:12px;padding:9px 16px;font-size:16px;font-weight:600}
+.item small{font-weight:400;color:#6b7080}
+.must .head{background:#E08A1E}.must{background:#FFF4E0}
+.should .head{background:#5B4BDB}.should{background:#EEEBFD}
+.could .head{background:#2BA08E}.could{background:#E2F4F1}
+</style></head><body>
+<h1>기능 우선순위</h1>
+<div class="cols">
+ <div class="col must"><div class="head"><b>Must</b><span>반드시 구현</span></div><div class="items">
+  <div class="item">F1 상황 입력 <small>(말·글·사진·영상)</small></div>
+  <div class="item">F2 상황 · 감정 구조화</div>
+  <div class="item">F3 마인드셋 추천 <small>(순위별 추천 항목)</small></div>
+  <div class="item">F4 마음 리포트 · 추이 <small>(지수 5종)</small></div>
+  <div class="item">F5 상담 수준 판별 · 위기 안내</div>
+ </div></div>
+ <div class="col should"><div class="head"><b>Should</b><span>가능하면 구현</span></div><div class="items">
+  <div class="item">F6 사후 점검 <small>(의존 수준 기반 · 끄기 가능)</small></div>
+  <div class="item">F9 주간 리포트 내보내기</div>
+ </div></div>
+ <div class="col could"><div class="head"><b>Could</b><span>여유 시 구현</span></div><div class="items">
+  <div class="item">F7 음성 응답 <small>(TTS, 기본 꺼짐)</small></div>
+ </div></div>
+</div>
+</body></html>
