@@ -59,7 +59,7 @@
 - 실행: `uv run --env-file .env python -m mwonil.app` → http://localhost:7860
 - `.claude/launch.json`: `mwonil`(7860), `mwonil-verify`(7861, `data/verify.db`), `mwonil-artist`(7862, `data/artist.db`, 소절이 시트)
 - 환경 변수: `MWONIL_DB`(DB 경로), `MWONIL_PORT`(포트), `MWONIL_PERSONA`(정체성 시트, `prompts/` 안의 `persona*.md`만 허용)
-- 실제 모델 평가 (돈이 듦, 결과는 `logs/*_YYMMDD.log`): `uv run --env-file .env python tests/eval/<이름>.py`
+- 실제 모델 평가 (돈이 듦, 결과는 `logs/*_YYMMDD.log`, 같은 날 다시 돌리면 이어 붙임): `uv run --env-file .env python tests/eval/<이름>.py`
 
 | 도구 | 보는 것 | 1회 비용 |
 |---|---|---|

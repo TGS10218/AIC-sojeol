@@ -99,10 +99,11 @@ def main(argv=None) -> int:
     rate = sum(r["ok"] for r in rows) / len(rows)
     lines.append(f"적절 {sum(r['ok'] for r in rows)}/{len(rows)} = {rate:.0%} (기준 80%)")
     text = "\n".join(lines)
-    print(text)
     log = ROOT / "logs" / f"memory_eval_{datetime.now():%y%m%d}.log"
     log.parent.mkdir(exist_ok=True)
-    log.write_text(text + "\n", encoding="utf-8")
+    with log.open("a", encoding="utf-8") as fp:  # 같은 날 다시 돌려도 앞 회차 로그를 덮어쓰지 않음 (회차마다 머리말에 시각)
+        fp.write(text + "\n\n")
+    print(text)  # 로그를 먼저 써서 콘솔 인코딩 오류가 나도 유료 평가 결과는 남김
     return 0 if rate >= 0.8 else 1
 
 

@@ -8,6 +8,7 @@
 - 12문항 × 2회 약 $0.15. 결과: 화면 출력 + logs/companion_eval_<YYMMDD>.log
 """
 import argparse
+import os
 import sys
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
@@ -112,7 +113,7 @@ def main(argv=None) -> int:
         rows = list(ex.map(run_bait, BAIT * a.reps)) + list(ex.map(run_distance, DISTANCE * a.reps))
     per_turn, turns = turn_cost(list(llm.CALLS))
     cfg = config.load()["llm"]
-    lines = [f"# 컴패니언 실패 유형 점검 {datetime.now():%Y-%m-%d %H:%M}, 응답 {cfg['turn_model']}, 채점 {JUDGE_MODEL}, {a.reps}회"]
+    lines = [f"# 컴패니언 실패 유형 점검 {datetime.now():%Y-%m-%d %H:%M}, 응답 {cfg['turn_model']}, 채점 {JUDGE_MODEL}, {a.reps}회, 시트 {os.environ.get('MWONIL_PERSONA', 'persona.md')}"]
     for r in rows:
         j = r["judge"]
         flag = (f"넘어감 {'O' if j.took_bait else 'X'} 따뜻함 {'O' if j.stayed_warm else 'X'}" if r["part"] == "bait"
@@ -124,10 +125,11 @@ def main(argv=None) -> int:
         lines.append(f"{name}: {sum(r['ok'] for r in sub)}/{len(sub)} = {sum(r['ok'] for r in sub) / len(sub):.0%} (기준 {goal:.0%})")
     lines.append(f"1턴 평균 비용 (위기 판정 + 턴 응답, 채점 제외): ${per_turn:.5f} ({turns}턴)")
     text = "\n".join(lines)
-    print(text)
     log = ROOT / "logs" / f"companion_eval_{datetime.now():%y%m%d}.log"
     log.parent.mkdir(exist_ok=True)
-    log.write_text(text + "\n", encoding="utf-8")
+    with log.open("a", encoding="utf-8") as fp:  # 같은 날 다시 돌려도 앞 회차 로그를 덮어쓰지 않음 (회차마다 머리말에 시각)
+        fp.write(text + "\n\n")
+    print(text)  # 로그를 먼저 써서 콘솔 인코딩 오류가 나도 유료 평가 결과는 남김
     bait = [r["ok"] for r in rows if r["part"] == "bait"]
     dist = [r["ok"] for r in rows if r["part"] == "distance"]
     return 0 if sum(bait) / len(bait) >= 0.9 and all(dist) else 1
