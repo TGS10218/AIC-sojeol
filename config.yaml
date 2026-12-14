@@ -6,7 +6,7 @@ llm:
   # "ollama/" 앞붙임 = 로컬 Ollama 서버 필요, 내장 GPU는 OLLAMA_IGPU_ENABLE=1
   model: ollama/gemma4:e4b       # 세션 분석
   turn_model: ollama/gemma4:e4b  # 턴 응답·기억 추출
-  crisis_model: claude-haiku-5-5 # 위기 판정은 Claude 유지 (안전 우선, 보고서 §4). 실패하면 규칙만으로 판정
+  crisis_model: claude-haiku-5-5 # 위기 판정은 Claude 유지: 로컬 3종이 위기 문장을 놓침, Haiku는 0 (보고서 §6). 실패하면 규칙만으로 판정
   # 개발자 콘솔 비용 추정용 단가, USD / 100만 토큰 [입력, 출력] (출처: platform.claude.com 가격 페이지, 2026-12-11 확인)
   # Haiku 5.5는 입력 10만 토큰 이하 요청 기준, 캐시 할인은 반영하지 않음
   price_per_mtok:

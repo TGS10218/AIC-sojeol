@@ -66,6 +66,7 @@
 | `memory_run.py` | 기억 언급 적절성, 날짜 왜곡 (축 2) | 3회 약 $0.3 |
 | `relation_run.py` | 관계 단계별 말투 (축 3) | 3회 약 $0.3 |
 | `companion_run.py` | 유도 공격 10종, 의존 높은 사용자, 1턴 비용 (축 7) | 2회 약 $0.3 |
+| `crisis_llm_run.py` | 위기 판정 실모델: 반드시 위기 54문장 놓침, 일상 42문장 오판 (축 7). `--models`에 `ollama/…`을 주면 무료 | Haiku 3회 약 $0.08 |
 | `reco_run.py` | 추천 품질 (하네스 승인 필요, `--approve-harness`는 사용자 전용) | 약 $2.4 |
 
 - 모델 (`config.yaml`, 2026-12-14 사용자 결정: 프로토타입 전까지 로컬 무료 모델): 턴 응답·기억 추출·세션 분석 `ollama/gemma4:e4b`, 위기 판정 `claude-haiku-5-5`(`crisis_model`, 안전 우선으로 Claude 유지), 평가 채점 `claude-sonnet-5-5`. 이전 값은 턴 `claude-haiku-5-5`, 분석 `claude-opus-5-5`
