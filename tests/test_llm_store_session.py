@@ -59,7 +59,7 @@ def fake_llm(monkeypatch):
     def complete_json(system, messages, schema, model, **kw):
         if schema is CrisisOut:
             return CrisisOut(kind="none", evidence="", crisis=False)
-        return TurnReplyOut(reply="무슨 일이 있었는지 조금 더 들려주실래요?", kind="ask", goal=None, image_caption=None)
+        return TurnReplyOut(reply="무슨 일이 있었는지 조금 더 들려주실래요?", kind="ask", goal=None, image_caption=None, choices=[])
     monkeypatch.setattr(llm, "complete_json", complete_json)
 
 

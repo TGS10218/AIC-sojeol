@@ -35,6 +35,8 @@ TONE_RULE = {"soft": "\n\n말투 설정: 순한 맛. 핵심과 순위는 그대�
 TONE_OFFER_TURNS = 4  # 사용자 말이 이만큼 쌓이면 말투 설정을 넌지시 제안 (처음부터 옵션을 늘어놓지 않음)
 MAX_CHOICES = 6  # 칩은 맥락에 따라 늘 수 있지만 한 화면에 이 수까지 (IA §3-1)
 REST_CHIP = "오늘은 여기까지"
+MAX_CHIP_LEN = 25  # 칩 이름표는 15자 안팎으로 시킴 (choices.md). 이보다 길면 말풍선처럼 보여 버림
+PICK_CHIP = "{n}번 해 볼래"  # 정리한 선택지 칩: 선택지 문장은 말 안에 번호로 보이고 칩은 짧게
 GOAL_BTN = "정리한 선택지 보기"  # 고민 정리 갈래에서 목표를 확인한 뒤에만 보이는 버튼 (IA §3, 결과 화면 대신 대화 안 칩)
 MAX_GOAL_CONFIRMS = 2  # 목표 확인 질문은 대화마다 이 횟수까지만, 그 뒤엔 선택지 보기 버튼만 남겨 둠
 # 고민 정리 결과 (FR-AUX-01·02, PRD §6-3): 순위·점수 없이 선택지를 칩으로, 소절이의 판단은 이유와 함께 한 번, 고르는 건 사용자
@@ -189,7 +191,7 @@ class SessionController:
         out, seen = [], set()
         for c in choices:
             label = c.label.strip()
-            if c.kind in drop or not label or label in seen or guard.check(label):
+            if c.kind in drop or not label or len(label) > MAX_CHIP_LEN or label in seen or guard.check(label):
                 continue
             seen.add(label)
             out.append(Choice(kind=c.kind, label=label))
@@ -738,20 +740,23 @@ class SessionController:
             return None
         opts = out.options[:MAX_CHOICES - 1]
         fmt = dict(n=len(opts), title=self.user_title(), top=opts[0].action, reason=opts[0].reason.strip())
-        text = guard.sanitize((SORT_DONE_PLAIN if self._dep_level() == "high" else SORT_DONE).format(**fmt))
+        # sanitize는 문장을 공백으로 다시 이으므로 말과 선택지 줄을 따로 거르고 줄바꿈으로 이음
+        listed = "\n".join(guard.sanitize(f"{i}. {o.action}") for i, o in enumerate(opts, 1))
+        text = guard.sanitize((SORT_DONE_PLAIN if self._dep_level() == "high" else SORT_DONE).format(**fmt)) + "\n\n" + listed
         # 옛 결과 화면에만 있던 안전 문구를 대화 안으로 (위험 중간이면 상담 권유와 번호, 전문 영역이면 전문가 확인)
         if out.risk_level == "mid":
             text += f"\n\n{MSG_04} " + " · ".join(f"{c['name']} {c['number']}" for c in self.cfg.get("contacts", []))
         if out.expert_domain != "none":
             text += f"\n\n{MSG_06}."
         self.db.add_turn(sid, "ai", "text", text)
-        chips = self._chips(sid, [Choice(kind="continue", label=o.action) for o in opts])
+        chips = self._chips(sid, [Choice(kind="continue", label=PICK_CHIP.format(n=i)) for i in range(1, len(opts) + 1)])
         return TurnResult(crisis=False, user_text="", ai_text=text, reply_kind="backchannel", choices=chips)
 
     def _note_pick(self, sid: str, text: str) -> None:
         """정리한 선택지 칩을 누르면 '해 보기로 한 선택지'로 기록 (다음 대화에서 한 번 가볍게 물음, FR-AUX-03)."""
         a, opts = self.db.last_analysis(sid)
-        hit = next((o for o in opts if o["action"].strip() == text.strip()), None)
+        num = next((i for i in range(1, MAX_CHOICES) if text.strip() == PICK_CHIP.format(n=i)), None)
+        hit = next((o for o in opts if o["action"].strip() == text.strip() or o["rank"] == num), None)
         if a is not None and hit is not None:
             self.db.set_feedback(a["id"], hit["rank"], vote="up")
 
