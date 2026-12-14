@@ -71,6 +71,7 @@ class SessionController:
         self.cfg = cfg
         self.model = cfg["llm"]["model"]
         self.turn_model = cfg["llm"]["turn_model"]
+        self.crisis_model = cfg["llm"].get("crisis_model", self.turn_model)  # 위기 판정만 다른 모델로 둘 수 있음
         self.save_dir = config.ROOT / cfg.get("media", {}).get("save_dir", "data/media")
         self._pool = ThreadPoolExecutor(max_workers=4)
 
@@ -461,18 +462,18 @@ class SessionController:
                 out = structurer.reply(*args)
             except LLMError as e:
                 idx = self.db.add_turn(sid, "user", kind, masked or "(사진)", media_path)
-                g = crisis.gate(masked, ctx, self.turn_model) if masked else crisis.GateResult(False)
+                g = crisis.gate(masked, ctx, self.crisis_model) if masked else crisis.GateResult(False)
                 return self._crisis(sid, idx, g, masked) if self._hit(sid, g) else TurnResult(crisis=False, user_text=masked, ai_text=_fail_msg(e))
             caption = masking.mask(out.image_caption or "")
             masked = " ".join(filter(None, [masked, f"[사진] {caption}" if caption else "[사진]"]))
             idx = self.db.add_turn(sid, "user", kind, masked, media_path)
-            g = crisis.gate(masked, ctx, self.turn_model)
+            g = crisis.gate(masked, ctx, self.crisis_model)
             if self._hit(sid, g):
                 return self._crisis(sid, idx, g, masked)
         else:
             idx = self.db.add_turn(sid, "user", kind, masked, media_path)
             # 위기 판정과 응답 생성을 병렬 실행, 판정 전에는 응답을 내보내지 않음 (SA §4-1)
-            gate_f = self._pool.submit(crisis.gate, masked, ctx, self.turn_model)
+            gate_f = self._pool.submit(crisis.gate, masked, ctx, self.crisis_model)
             reply_f = self._pool.submit(structurer.reply, *args)
             g = gate_f.result()
             if self._hit(sid, g):
@@ -564,7 +565,7 @@ class SessionController:
         # 전체 대화 위기 재검사 (FR-CARE-06). 도움 안내 후 대화로 돌아온 경우 그 뒤 발화만 봄
         seen = self.db.con.execute("SELECT MAX(turn_idx) FROM CRISIS_EVENT WHERE session_id = ?", (sid,)).fetchone()[0]
         user_text = "\n".join(t["text"] for t in rows if t["speaker"] == "user" and (seen is None or t["idx"] > seen))
-        g = crisis.gate(user_text, "", self.turn_model) if user_text else crisis.GateResult(False)
+        g = crisis.gate(user_text, "", self.crisis_model) if user_text else crisis.GateResult(False)
         if g.crisis:
             self.db.add_crisis_event(sid, rows[-1]["idx"], g.source, g.rule_ids, g.kind)
             self.db.set_status(sid, "CRISIS", "high")
@@ -754,7 +755,7 @@ class SessionController:
                         now: datetime | None = None) -> bool:
         """기록 후 True, 결과 글이 위기면 기록하지 않고 False (F01 ④ 위기 감지)."""
         masked = masking.mask(result or "")
-        g = crisis.gate(masked, "", self.turn_model) if masked else crisis.GateResult(False)
+        g = crisis.gate(masked, "", self.crisis_model) if masked else crisis.GateResult(False)
         if g.crisis:
             sid = self.db.con.execute("SELECT session_id FROM FOLLOWUP WHERE id = ?", (fid,)).fetchone()[0]
             self.db.add_crisis_event(sid, None, g.source, g.rule_ids, g.kind)

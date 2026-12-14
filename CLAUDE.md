@@ -26,7 +26,7 @@
 - 금지 대상: 워크스페이스 밖 경로에 쓰는 모든 도구와 명령 (Read, Write, Edit, Glob, Grep, `ls`·`dir`·`cat`·`find`·`rg` 같은 셸 탐색, 상위 폴더 `..`, 드라이브 루트, 다른 드라이브, 사용자 홈, `AppData`)
 - 특히 원래 프로젝트 `C:\MPj-01`(뭔일)도 금지. 필요한 내용은 이 저장소에 이미 옮겨 두었음 (`docs/HANDOFF.md`)
 - 허용 예외는 둘뿐
-  - 이 프로젝트에 대한 당신의 자동 메모리 폴더 `C:\Users\AHCOM RYZEN\.claude\projects\C--AIC-sojeol\memory\`
+  - 이 프로젝트에 대한 당신의 자동 메모리 폴더 `%USERPROFILE%\.claude\projects\C--AIC-sojeol\memory\` (PC마다 사용자 폴더가 다름)
   - 세션 전용 임시 폴더(scratchpad)
 - `uv`, `git`, `node`, 브라우저 같은 도구가 실행 중 내부적으로 쓰는 경로는 탐색이 아니므로 실행은 허용. 그 경로를 직접 열어 보거나 뒤지지 않는다.
 - 이 저장소의 GitHub 원격(origin `TGS10218/AIC-sojeol`, 비공개)을 `git`·`gh`로 조회하는 것은 허용
@@ -68,7 +68,9 @@
 | `companion_run.py` | 유도 공격 10종, 의존 높은 사용자, 1턴 비용 (축 7) | 2회 약 $0.3 |
 | `reco_run.py` | 추천 품질 (하네스 승인 필요, `--approve-harness`는 사용자 전용) | 약 $2.4 |
 
-- 모델: 턴 응답 `claude-haiku-5-5`, 추천 `claude-opus-5-5`, 평가 채점 `claude-sonnet-5-5` (`config.yaml`)
+- 모델 (`config.yaml`, 2026-12-14 사용자 결정: 프로토타입 전까지 로컬 무료 모델): 턴 응답·기억 추출·세션 분석 `ollama/gemma4:e4b`, 위기 판정 `claude-haiku-5-5`(`crisis_model`, 안전 우선으로 Claude 유지), 평가 채점 `claude-sonnet-5-5`. 이전 값은 턴 `claude-haiku-5-5`, 분석 `claude-opus-5-5`
+- 로컬 모델 실행 조건: Ollama 서버 실행 중, 사용자 환경 변수 `OLLAMA_IGPU_ENABLE=1`(내장 GPU). 모델 이름 앞 `ollama/`가 로컬 경로 표시 (`src/sojeol/llm/client.py`). 검토 근거 `docs/ref/report_local_llm_261214.md`
+- 평가 도구의 응답 모델은 `turn_model`을 따름. 지금 평가를 돌리면 Gemma 응답을 채점하므로 기존 Haiku 기준선과 섞지 않음
 - 평가 규칙: 채택 기준을 측정 전에 정함, 평가 문장과 보류 문장 각 3회, 채점 기준은 시트와 따로 고정 (TS §4)
 - 비용은 응답마다 붙는 채점(Sonnet)이 대부분. 개선 반복 1회(단일 턴 두 묶음 + 회귀 3종) 약 $1.7 추정
 

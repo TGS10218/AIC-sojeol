@@ -123,7 +123,8 @@ def overview(ctl, cfg: dict, app_version: str) -> str:
     db_path = config.ROOT / cfg["db_path"]
     sysrows = [["MVP 버전", e(app_version)], ["Python", platform.python_version()],
                ["Gradio", pkg_version("gradio")], ["anthropic SDK", pkg_version("anthropic")],
-               ["분석 모델", e(cfg["llm"]["model"])], ["턴·위기 모델", e(cfg["llm"]["turn_model"])],
+               ["분석 모델", e(cfg["llm"]["model"])], ["턴 모델", e(cfg["llm"]["turn_model"])],
+               ["위기 판정 모델", e(cfg["llm"].get("crisis_model", cfg["llm"]["turn_model"]))],
                ["STT (faster-whisper)", "설치됨" if _has("faster_whisper") else "없음"],
                ["TTS (MeloTTS)", ("설치됨" if _has("melo") else "없음") + (" · 켜짐" if cfg["tts"]["enabled"] else " · 꺼짐")],
                ["DB", f"{e(str(db_path))} · {_size(db_path) if db_path.exists() else '-'}"],

@@ -1,8 +1,11 @@
 """LLM 호출 (SDD §3-6). JSON 스키마 구조화 출력 → Pydantic 검증, 실패 시 1회 재요청 후 LLMError."""
+import json
 import logging
 import os
 import threading
 import time
+import urllib.error
+import urllib.request
 from collections import deque
 from datetime import datetime, timezone
 from pathlib import Path
@@ -72,7 +75,52 @@ def complete_json(system: str, messages: list[dict], schema: type[T], model: str
                  rec["out_tok"], rec["status"])
 
 
+OLLAMA = "ollama/"  # 모델 이름 앞에 붙이면 로컬 Ollama로 보냄 (예: ollama/gemma4:e4b)
+OLLAMA_URL = os.environ.get("OLLAMA_HOST", "http://localhost:11434").rstrip("/")
+if "://" not in OLLAMA_URL:
+    OLLAMA_URL = "http://" + OLLAMA_URL
+
+
+def _ollama_messages(system: str, messages: list[dict]) -> list[dict]:
+    """Anthropic 형식(텍스트·이미지 블록) → Ollama 형식(content 문자열 + images base64 목록)."""
+    out = [{"role": "system", "content": system}]
+    for m in messages:
+        c = m["content"]
+        if isinstance(c, str):
+            out.append({"role": m["role"], "content": c})
+            continue
+        text = "\n".join(b["text"] for b in c if b.get("type") == "text")
+        imgs = [b["source"]["data"] for b in c if b.get("type") == "image"]
+        out.append({"role": m["role"], "content": text, **({"images": imgs} if imgs else {})})
+    return out
+
+
+def _ollama_json(system, messages, schema, model, rec):
+    """로컬 Ollama 호출. JSON 스키마 강제 출력(format) → Pydantic 검증, 실패 시 1회 재요청 (Claude 경로와 같은 규칙)."""
+    body = json.dumps({"model": model[len(OLLAMA):], "stream": False, "think": False,
+                       "messages": _ollama_messages(system, messages), "format": schema.model_json_schema(),
+                       "options": {"num_predict": 4000}}).encode()
+    for attempt in (1, 2):
+        req = urllib.request.Request(f"{OLLAMA_URL}/api/chat", body, {"Content-Type": "application/json"})
+        try:
+            # 첫 호출은 모델 적재에 30초 안팎이 걸려 Claude 경로보다 길게 둠
+            with urllib.request.urlopen(req, timeout=180) as r:
+                d = json.load(r)
+        except (urllib.error.URLError, TimeoutError, OSError) as e:
+            raise LLMError(f"로컬 모델 서버(Ollama) 연결 실패: {e}") from e
+        rec["tries"], rec["served"], rec["stop"] = attempt, d.get("model", ""), d.get("done_reason", "")
+        rec["in_tok"] += d.get("prompt_eval_count", 0) or 0
+        rec["out_tok"] += d.get("eval_count", 0) or 0
+        try:
+            return schema.model_validate_json(d["message"]["content"])
+        except (ValidationError, ValueError, KeyError) as e:
+            log.warning("로컬 LLM 출력 검증 실패 (%d회차): %s", attempt, e)
+    raise LLMError("2회 모두 스키마 검증 실패")
+
+
 def _complete_json(system, messages, schema, model, effort, client, rec):
+    if model.startswith(OLLAMA) and client is None:  # effort는 로컬 모델에 해당 없음
+        return _ollama_json(system, messages, schema, model, rec)
     try:
         client = client or _get_client()
     except anthropic.AnthropicError as e:  # 자격 증명 없음 등

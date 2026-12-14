@@ -2,14 +2,18 @@
 db_path: data/sojeol.db
 
 llm:
-  model: claude-opus-5-5        # 세션 분석, EV-11(LLM 모델 비교) 후 확정
-  turn_model: claude-haiku-5-5  # 턴 위기 검사·응답, EV-11 후 확정
+  # 프로토타입 전까지 로컬 무료 모델 (docs/ref/report_local_llm_261214.md). 이전 값: model claude-opus-5-5, turn_model claude-haiku-5-5
+  # "ollama/" 앞붙임 = 로컬 Ollama 서버 필요, 내장 GPU는 OLLAMA_IGPU_ENABLE=1
+  model: ollama/gemma4:e4b       # 세션 분석
+  turn_model: ollama/gemma4:e4b  # 턴 응답·기억 추출
+  crisis_model: claude-haiku-5-5 # 위기 판정은 Claude 유지 (안전 우선, 보고서 §4). 실패하면 규칙만으로 판정
   # 개발자 콘솔 비용 추정용 단가, USD / 100만 토큰 [입력, 출력] (출처: platform.claude.com 가격 페이지, 2026-12-11 확인)
   # Haiku 5.5는 입력 10만 토큰 이하 요청 기준, 캐시 할인은 반영하지 않음
   price_per_mtok:
     claude-opus-5-5: [4, 20]
     claude-haiku-5-5: [0.1, 0.5]
     claude-sonnet-5-5: [2, 10]    # 평가 채점 모델 (같은 출처, 같은 날 확인)
+    ollama/gemma4:e4b: [0, 0]     # 로컬 실행, API 비용 없음
 
 assistant:
   default_name: 소절이
