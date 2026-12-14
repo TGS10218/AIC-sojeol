@@ -58,7 +58,7 @@ class TurnReplyOut(BaseModel):
     kind: Literal["ask", "backchannel", "confirm_goal"]
     goal: str | None
     image_caption: str | None
-    choices: list[Choice]  # 기본값 없음: 스키마에서 필수여야 로컬 모델이 칩을 빼먹지 않음 (Gemma 첫 턴 5번 중 3번 칩 없음)
+    choices: list[Choice] = []  # 선택 칸: 칩은 가끔만, 대부분의 턴은 빈 목록 (2026-12-15 사용자 결정)
 
 
 TurnResult.model_rebuild()  # TurnResult.choices가 뒤에 정의된 Choice를 가리킴

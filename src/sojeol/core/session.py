@@ -186,7 +186,8 @@ class SessionController:
         return bool(marks) and marks[-1] == "sort"
 
     def _chips(self, sid: str, choices: list[Choice]) -> list[Choice]:
-        """모델이 낸 칩을 안전 규칙으로 거름 (FR-SAFE-11, Model Spec §3-5). 쉬기 칩은 늘 하나."""
+        """모델이 낸 칩을 안전 규칙으로 거름 (FR-SAFE-11, Model Spec §3-5). 칩은 가끔만 뜸: 모델이 안 내면 칩 없음.
+        다른 칩이 뜰 때는 쉬기 칩을 하나 붙임."""
         drop = {"together", "sort"} if self._plain(sid) else {"sort"} if self.sorting(sid) else set()
         out, seen = [], set()
         for c in choices:
@@ -195,6 +196,8 @@ class SessionController:
                 continue
             seen.add(label)
             out.append(Choice(kind=c.kind, label=label))
+        if not out:
+            return []
         rest = [c for c in out if c.kind == "rest"][:1] or [Choice(kind="rest", label=REST_CHIP)]
         return [c for c in out if c.kind != "rest"][:MAX_CHOICES - 1] + rest
 

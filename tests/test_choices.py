@@ -10,7 +10,12 @@ def _kinds(r):
     return [c.kind for c in r.choices]
 
 
-def test_rest_chip_always_added_and_last(make):
+def test_no_model_chips_means_no_chips(make):
+    ctl, _, _ = make()  # 모델이 칩을 내지 않은 보통 턴: 쉬기 칩도 붙이지 않음 (칩은 가끔만, 2026-12-15 사용자 결정)
+    assert ctl.handle_text(ctl.start(), "오늘 비 왔어요").choices == []
+
+
+def test_rest_chip_added_and_last_when_chips_shown(make):
     ctl, _, _ = make(choices=MANY)
     r = ctl.handle_text(ctl.start(), "오늘 발표했어요")
     assert _kinds(r) == ["continue", "together", "sort", "rest"] and r.choices[-1].label == REST_CHIP
