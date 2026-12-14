@@ -33,7 +33,9 @@ def test_personal_mult_learns_from_followups():
 
 def test_goal_confirm_capped_and_button_stays(make):
     ctl, db, _ = make(reply_kind="confirm_goal")
-    sid = talk(ctl, 3)
+    sid = ctl.start()
+    for i, t in enumerate(["선택지로 정리하기", "지훈이가 돈을 안 갚아요", "200만 원이에요"]):
+        ctl.handle_text(sid, t, chip="sort" if i == 0 else None)
     kinds = [t["kind"] for t in db.turns(sid) if t["speaker"] == "ai"]
     assert kinds.count("confirm_goal") == 2 and ctl.awaiting_goal(sid)
 

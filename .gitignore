@@ -224,7 +224,7 @@ __marimo__/
 # Exported share files (PDF etc.), regenerate with docs/tools/export_pdf.js
 docs/export/*
 
-# Local data (DB, saved media), POL §5
+# Local data (DB, saved media), Model Spec §5
 /data/
 # 앱·테스트 실행 로그 (평가 로그 logs/*_YYMMDD.log는 근거라 커밋)
 /logs/log_*/

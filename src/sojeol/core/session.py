@@ -9,7 +9,7 @@ import numpy as np
 
 from sojeol import config
 from sojeol.analysis import memory, mindset, structurer
-from sojeol.core.models import (MSG_07, MSG_09, MSG_09_AUTH, MSG_11, MSG_REPORT, STT_OFF, AnalysisOutput, Axes, RankedOption,
+from sojeol.core.models import (Choice, MSG_07, MSG_09, MSG_09_AUTH, MSG_11, MSG_REPORT, STT_OFF, AnalysisOutput, Axes, RankedOption,
                                 SessionResult, TurnResult)
 from sojeol.llm import client as llm_client
 from sojeol.followup import dependency, scheduler
@@ -30,8 +30,10 @@ TONES = {"soft": "순한 맛", "default": "기본", "direct": "직설"}
 TONE_RULE = {"soft": "\n\n말투 설정: 순한 맛. 핵심과 순위는 그대로 분명히 하되, 표현을 한결 부드럽게 하고 단어를 덜 세게 고릅니다.",
              "direct": "\n\n말투 설정: 직설. 쿠션어·완곡 표현 없이 결론부터 짧게 말합니다. 존댓말과 비난 금지는 지킵니다."}
 TONE_OFFER_TURNS = 4  # 사용자 말이 이만큼 쌓이면 말투 설정을 넌지시 제안 (처음부터 옵션을 늘어놓지 않음)
+MAX_CHOICES = 6  # 칩은 맥락에 따라 늘 수 있지만 한 화면에 이 수까지 (IA §3-1)
+REST_CHIP = "오늘은 여기까지"
 MAX_GOAL_CONFIRMS = 2  # 목표 확인 질문은 대화마다 이 횟수까지만, 그 뒤엔 "이제 뭐할까요?" 버튼만 남겨 둠
-# 관계 단계 (F11 M3, FR-CMP-04·05, POL §9-1)
+# 관계 단계 (F11 M3, FR-CMP-04·05, Model Spec §9-1)
 STAGES = ("first", "familiar", "trust")
 STAGE_NAME = {"first": "처음 만남", "familiar": "익숙함", "trust": "신뢰"}
 STAGE_RULE = {
@@ -43,8 +45,8 @@ STAGE_RULE = {
               "예: \"지난번엔 문자로 먼저 말했더니 약속까지 받았죠. 이번엔 날짜를 못 박는 게 맞아요.\""),
 }
 PLAIN_RULE = ("\n\n관계 표현 끔: 관계 단계와 무관하게 반가움, 오랜만 인사, 친한 사이라는 말 없이 담백하게 말합니다 "
-              "(의존 수준이 높거나 위기 신호가 있었던 대화, POL §9-2). 이 지시가 있다는 것은 말로 드러내지 않습니다.")
-# 먼저 말 걸기 (FR-CMP-07, POL §9-3): 사후 점검 시점에 홈에서 하루 1회. 비운 기간·기다림은 말하지 않음 (POL §9-4)
+              "(의존 수준이 높거나 위기 신호가 있었던 대화, Model Spec §9-2). 이 지시가 있다는 것은 말로 드러내지 않습니다.")
+# 먼저 말 걸기 (FR-CMP-07, Model Spec §9-3): 사후 점검 시점에 홈에서 하루 1회. 비운 기간·기다림은 말하지 않음 (Model Spec §9-4)
 GREETING = {"first": "{title}, 지난번 '{topic}' 이야기는 어떻게 됐는지 궁금해요. 편할 때 아래에서 알려 주세요.",
             "familiar": "{title}, '{topic}' 일은 어떻게 흘러갔어요? 해 보신 게 있으면 들려주세요.",
             "trust": "{title}, '{topic}' 결과가 궁금해요. 결과를 알려 주시면 다음 추천의 근거가 더 단단해져요."}
@@ -158,6 +160,26 @@ class SessionController:
         return {r[0]: r[1] or "" for r in self.db.con.execute(
             "SELECT round, title FROM ANALYSIS WHERE session_id = ?", (session_id,))}
 
+    def sorting(self, sid: str) -> bool:
+        """고민 정리 갈래 안인지 (FR-AUX-01): 마지막 분석 뒤로 "선택지로 정리하기" 칩을 눌렀고 아직 그만두지 않음."""
+        rows = self.db.turns(sid)
+        last = max((i for i, t in enumerate(rows) if t["kind"] == "report"), default=-1)
+        marks = [t["kind"] for t in rows[last + 1:] if t["speaker"] == "user" and t["kind"] in ("sort", "sort_end")]
+        return bool(marks) and marks[-1] == "sort"
+
+    def _chips(self, sid: str, choices: list[Choice]) -> list[Choice]:
+        """모델이 낸 칩을 안전 규칙으로 거름 (FR-SAFE-11, Model Spec §3-5). 쉬기 칩은 늘 하나."""
+        drop = {"together", "sort"} if self._plain(sid) else {"sort"} if self.sorting(sid) else set()
+        out, seen = [], set()
+        for c in choices:
+            label = c.label.strip()
+            if c.kind in drop or not label or label in seen or guard.check(label):
+                continue
+            seen.add(label)
+            out.append(Choice(kind=c.kind, label=label))
+        rest = [c for c in out if c.kind == "rest"][:1] or [Choice(kind="rest", label=REST_CHIP)]
+        return [c for c in out if c.kind != "rest"][:MAX_CHOICES - 1] + rest
+
     def _self_first(self, sid: str) -> bool:
         """의존 수준 높음 사용자의 새 세션 첫 응답 (FR-GRD-06)."""
         if any(r["speaker"] == "ai" for r in self.db.turns(sid)):
@@ -182,7 +204,7 @@ class SessionController:
         p = self.db.profile()
         return TONE_RULE.get(p.get("tone") or "default", "") if p.get("tone_enabled") else ""
 
-    # --- 관계 단계 (F11 M3, FR-CMP-04·05·08, POL §9-1·9-2) ---
+    # --- 관계 단계 (F11 M3, FR-CMP-04·05·08, Model Spec §9-1·9-2) ---
     def _rcfg(self) -> dict:
         return {"familiar_topics": 3, "familiar_days": 3, "trust_followups": 2, "idle_days": 30,
                 **self.cfg.get("relationship", {})}
@@ -227,13 +249,13 @@ class SessionController:
                 f"{c['idle_days']}일 동안 대화가 없으면 한 단계 내려가요.")
 
     def _plain(self, sid: str) -> bool:
-        """관계 표현을 끄는 조건: 의존 수준 높음 또는 이 대화의 위기 이력 (POL §9-2)."""
+        """관계 표현을 끄는 조건: 의존 수준 높음 또는 이 대화의 위기 이력 (Model Spec §9-2)."""
         dep = self.db.con.execute("SELECT dependency_level FROM ANALYSIS ORDER BY id DESC LIMIT 1").fetchone()
         return bool(dep and dep[0] == "high") or bool(self.db.con.execute(
             "SELECT 1 FROM CRISIS_EVENT WHERE session_id = ? LIMIT 1", (sid,)).fetchone())
 
     def mood(self, sid: str | None) -> str | None:
-        """대화를 열 때의 반응 상태. 위기 이력이 있는 대화는 표정을 끔 (POL §9-2)."""
+        """대화를 열 때의 반응 상태. 위기 이력이 있는 대화는 표정을 끔 (Model Spec §9-2)."""
         if not sid or self.db.con.execute("SELECT 1 FROM CRISIS_EVENT WHERE session_id = ? LIMIT 1", (sid,)).fetchone():
             return None
         return "listen"
@@ -250,7 +272,7 @@ class SessionController:
 
     def greeting(self, now: datetime | None = None) -> dict | None:
         """홈에서 먼저 말 걸기 (FR-CMP-07): 점검할 대화가 있을 때만, 하루 1회. 사후 점검이 꺼져 있거나
-        의존 높음이면 끔, 위기 이력이 있는 대화는 계기로 쓰지 않음 (POL §9-2·9-3). 보여 준 날을 기록."""
+        의존 높음이면 끔, 위기 이력이 있는 대화는 계기로 쓰지 않음 (Model Spec §9-2·9-3). 보여 준 날을 기록."""
         now = now or _utcnow()
         today = now.astimezone(timezone(timedelta(hours=9))).date().isoformat()
         if self.db.profile().get("greeted_on") == today:
@@ -270,7 +292,7 @@ class SessionController:
     def _relation_rule(self, sid: str) -> str:
         return PLAIN_RULE if self._plain(sid) else STAGE_RULE[self.relationship(sid)]
 
-    # --- 컴패니언 기억 (F11 M2, FR-CMP-02·03, POL §9-5) ---
+    # --- 컴패니언 기억 (F11 M2, FR-CMP-02·03, Model Spec §9-5) ---
     def _mcfg(self) -> dict:
         return {"max_facts": 30, "facts_in_prompt": 8, "topics_in_prompt": 3, "topic_min": 0.15, "sensitive_min": 0.15,
                 **self.cfg.get("memory", {})}
@@ -330,7 +352,7 @@ class SessionController:
                    if r["regret_level"] else ", 실행했는지는 모름") for r in topics))
         facts = self.db.con.execute("SELECT text, sensitive FROM MEMORY_FACT ORDER BY id DESC").fetchall()
         plain = [r["text"] for r in facts if not r["sensitive"]][:c["facts_in_prompt"]]
-        # POL §9-5: 건강·위기 사실은 사용자가 지금 그 얘기를 꺼냈을 때만 넘김
+        # Model Spec §9-5: 건강·위기 사실은 사용자가 지금 그 얘기를 꺼냈을 때만 넘김
         raised = [r["text"] for r in facts if r["sensitive"] and memory.relevance(query, r["text"]) >= c["sensitive_min"]]
         if plain or raised:
             out.append("사용자님에 대해 기억하는 사실 (사용자님이 직접 말한 것):\n"
@@ -350,7 +372,7 @@ class SessionController:
 
     def _promise(self, sid: str) -> dict | None:
         """해 보기로 한 추천(👍, 해봤어요 없음)을 새 대화의 첫 답에서 한 번만 물음.
-        의존 높음·위기 이력이면 관계 표현을 끄므로 묻지 않음 (POL §9-2)."""
+        의존 높음·위기 이력이면 관계 표현을 끄므로 묻지 않음 (Model Spec §9-2)."""
         if any(t["speaker"] == "ai" for t in self.db.turns(sid)) or self.db.con.execute(
                 "SELECT 1 FROM CRISIS_EVENT WHERE session_id = ? LIMIT 1", (sid,)).fetchone():
             return None
@@ -442,17 +464,21 @@ class SessionController:
         return TurnResult(crisis=True, user_text=masked, ai_text=None)
 
     def _turn(self, sid: str, text: str, kind: str, images: list[bytes] | None = None,
-              media_path: str | None = None) -> TurnResult:
+              media_path: str | None = None, chip: str | None = None) -> TurnResult:
         masked = masking.mask(text.strip())
         if self.db.session(sid)["status"] == "CRISIS":
             return TurnResult(crisis=True, user_text=masked, ai_text=None)
         if self.db.session(sid)["status"] == "DONE":  # 결과 화면을 거치지 않고 돌아온 경우
             self.db.set_status(sid, "ACTIVE")
+        if chip == "sort" and not self._plain(sid):  # 정리하기 칩: 이 말부터 고민 정리 갈래
+            kind = "sort"
+        elif chip == "rest" and self.sorting(sid):  # 갈래 안의 쉬기 칩: 정리를 그만두고 하루 이야기로
+            kind = "sort_end"
         first = not any(t["speaker"] == "ai" for t in self.db.turns(sid))  # 이 대화의 첫 답인지 (반응 상태 '반가워요')
         history = self.history(sid) + [("user", masked or "(사진)")]
         self_first = self._self_first(sid)
         args = (history, self.assistant_name(), self.turn_model, images, self_first, self.user_title(),
-                self._reply_extra(sid, masked))
+                self._reply_extra(sid, masked), self.sorting(sid) or kind == "sort")
         medical = crisis.check_medical(masked)  # 몸 응급 증상: 대화는 그대로, 화면에 119 안내 버튼
         ctx = self._recent_user(sid)  # 이번 말을 저장하기 전에 구함
 
@@ -485,6 +511,8 @@ class SessionController:
                 return TurnResult(crisis=False, user_text=masked, ai_text=_fail_msg(e))
 
         reply = (guard.sanitize(out.reply) if guard.check(out.reply) else out.reply).strip()
+        if out.kind == "confirm_goal" and not self.sorting(sid):  # 목표 확인은 고민 정리 갈래 안에서만 (FR-CONV-01)
+            out.kind, out.goal = "backchannel", None
         if self_first:  # 이 답은 목표 확인으로 넘어가지 않고 사용자 생각을 묻는 데서 멈춤
             out.kind, out.goal = "ask", None
             if not _asks_user_view(reply):
@@ -501,10 +529,12 @@ class SessionController:
         # 목표 확인 질문은 kind로 남겨, 대화를 다시 열 때 "이제 뭐할까요?" 버튼을 되살림
         self.db.add_turn(sid, "ai", "confirm_goal" if out.kind == "confirm_goal" else "text", reply)
         return TurnResult(crisis=False, medical=medical, user_text=masked, ai_text=reply, reply_kind=out.kind,
-                          goal=out.goal, offer_tone=self._offer_tone(sid), mood=self._mood(sid, out.kind, g, medical, first))
+                          goal=out.goal, offer_tone=self._offer_tone(sid), mood=self._mood(sid, out.kind, g, medical, first),
+                          choices=self._chips(sid, out.choices))
 
-    def handle_text(self, session_id: str, text: str) -> TurnResult:
-        return self._turn(session_id, text, "text")
+    def handle_text(self, session_id: str, text: str, chip: str | None = None) -> TurnResult:
+        """chip: 사용자가 누른 선택지 칩의 kind (글을 직접 썼으면 None). 칩 말도 위기 감지를 똑같이 거침."""
+        return self._turn(session_id, text, "text", chip=chip)
 
     def transcribe(self, session_id: str, audio: tuple[int, np.ndarray]) -> tuple[str, str | None]:
         """녹음 → (글, 안내 문구). 바로 보내지 않고 입력란에 넣어 사용자가 고친 뒤 보냄 (MVP v0.4.0)."""

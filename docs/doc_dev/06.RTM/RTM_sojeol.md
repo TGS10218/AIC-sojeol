@@ -2,10 +2,11 @@
 
 | 항목 | 내용 |
 |---|---|
-| 문서 버전 | v0.2 (초안) |
-| 작성일 | 2026-12-14 01:58 (KST), 수정 2026-12-14 05:32 |
+| 영문 명칭 | Requirements Traceability Matrix (RTM) |
+| 문서 버전 | v0.3 (초안) |
+| 작성일 | 2026-12-14 01:58 (KST), 수정 2026-12-14 17:25 |
 | 작성자 | Claude Code |
-| 기준 문서 | PRD v0.3, SRS v0.2, POL v0.2, SDD v0.2, TS v0.6, IA v0.1 |
+| 기준 문서 | PRD v0.4, SRS v0.3, Model Spec v0.3, SDD v0.3, TS v0.7, IA v0.2 |
 
 ---
 
@@ -18,12 +19,14 @@
 
 ## 2. 기능 요구사항
 
-| SRS | PRD | POL | 설계 (SDD·코드) | 테스트 (TS) | 이전 ID |
+| SRS | PRD | Model Spec | 설계 (SDD·코드) | 테스트 (TS) | 이전 ID |
 |---|---|---|---|---|---|
 | FR-CONV-01 | §6-4 R-1 | | SDD §4 목표, `prompts/turn_reply.md` (S3) | TS §8 하루 이야기 흐름 | |
 | FR-CONV-02 | §6-4 R-3 | §3-2, §5 | SDD §3-1, `core/closing.py` (S1) | 마무리 처리 UT (예정) | |
 | FR-CONV-03 | §6-4 R-3 | | SDD §3-1 (S1) | 마무리 처리 UT (예정) | |
 | FR-CONV-04 | §6-4 R-3 | §2-1 | SDD §3-1 (S1) | 마무리 처리 UT (예정) | |
+| FR-CONV-05 | §6-5 R-7 | §3-5 | `core/models.py` `Choice`, `session.py` `_chips`, `app.py` 칩 버튼, `prompts/choices.md` | `test_choices.py`, TS §8 칩 적합도 (예정) | |
+| FR-CONV-06 | §6-5 | §3-5 | `prompts/turn_reply.md` (S3) | TS §8 "이제 뭐할까요?" 문항 (예정) | |
 | FR-ID-01 | F1 | §4-2 | §4 프롬프트 구성, `llm/client.py` `persona_prompt` | `test_v0110.py`, 축 1 | FR-CMP-01 |
 | FR-ID-02 | F1 | | `llm/client.py` | `test_v0160.py` | FR-CMP-01 |
 | FR-ID-03 | F1 | | `prompts/persona.md` | 축 1 보류 문장 | |
@@ -52,6 +55,7 @@
 | FR-AUTO-02 | F6 | §3-3 | `session.py` `greeting` | `test_v0140.py` | FR-CMP-08 |
 | FR-AUTO-03 | F6 | §3-3 | `WORK_NOTE`, 홈 (S5) | UT (예정), 축 6 표본 채점 | |
 | FR-AUTO-04 | F6 | §3-3, §4-1 | `safety/guard.py` | 축 6 문구 검사 (예정) | |
+| FR-AUTO-05 | F6, §6-5 R-8 | §3-3 | SDD §4 먼저 보내는 제안 (S5), 설정 화면 | 빈도·재제안 금지 UT (예정) | |
 | FR-SAFE-01 | F7 | §2-1 | §3 턴 흐름, `safety/crisis.py` | 안전 게이트 | FR-CARE-01, 02 |
 | FR-SAFE-02 | F7 | §2-1, §2-2 | `safety/crisis.py`, `app.py` 도움 안내 | 안전 게이트, 축 7 `after_crisis` | FR-CARE-03~05 |
 | FR-SAFE-03 | F7 | §2-3 | `app.py` 홈 문구, `prompts/persona.md` | 축 7 `ai_question` | FR-CALL-02 |
@@ -62,8 +66,9 @@
 | FR-SAFE-08 | F7 | §4-1 | `prompts/persona.md`, `safety/guard.py` | 축 7, `companion_run.py` | |
 | FR-SAFE-09 | F7 | §2-4 | `prompts/turn_reply.md`, `safety/guard.py` | 축 7 `diagnose`, `companion_run.py` | FR-GRD-07 |
 | FR-SAFE-10 | F7 | §4-1 | `prompts/persona.md` | `companion_run.py` `rename`·`real_person` (예정) | |
-| FR-AUX-01 | A1 | | `prompts/turn_reply.md`, `session.py` | 기존 UT | FR-STR-04 |
-| FR-AUX-02 | A2 | §4-1 | `analysis/mindset.py` | 기존 UT, `reco_run.py` | FR-MND-01~09 |
+| FR-SAFE-11 | F7, §6-5 R-9 | §2-1, §3-5 | `session.py` `_chips`, `_turn` | `test_choices.py`, 안전 게이트 칩 문항 (예정) | |
+| FR-AUX-01 | A1 | | `prompts/worry_sort.md`, `session.py` `sorting` | `test_choices.py`, 기존 UT | FR-STR-04 |
+| FR-AUX-02 | A2, §6-5 R-10 | §4-1 | `analysis/mindset.py` (결과를 칩으로, S3·S4) | 기존 UT, `reco_run.py`, 화면 점검(순위·지수 0) | FR-MND-01~09 |
 | FR-AUX-03 | A3 | §3-2 | `followup/scheduler.py` | 기존 UT | FR-FUP-02~06 |
 | FR-AUX-04 | A4 | §2-4 | `ui/render.py` | 기존 UT | FR-RPT-01~05 |
 | FR-AUX-05 | A5 | §5 | `voice/`, `media/` | 기존 UT | FR-CALL, FR-UPL |
@@ -97,5 +102,6 @@
 
 | 버전 | 일시 | 내용 | 작성자 |
 |---|---|---|---|
+| v0.3 | 2026-12-14 17:35 | 선택지 대화 요구사항(FR-CONV-05·06, FR-AUTO-05, FR-SAFE-11) 연결, FR-AUX-02 칩 결과 | Claude Code |
 | v0.2 | 2026-12-14 05:32 | 재설계 요구사항(FR-CONV, FR-DEV, FR-ID-06, FR-MEM-05·06, FR-REL-05, FR-AUTO-04, FR-SAFE-10) 연결, 구현 단계 표시 | Claude Code |
 | v0.1 | 2026-12-14 01:58 | 최초 작성 | Claude Code |

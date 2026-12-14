@@ -32,7 +32,7 @@ uv run --env-file .env python -m sojeol.app
 
 ## 문서
 
-- `docs/doc_dev/`: 소절이 V모델 문서 (PRD, SRS, POL, SDD, TS, RTM)
+- `docs/doc_dev/`: 소절이 V모델 문서 (PRD, SRS, Model Spec, SDD, TS, RTM)
 - `docs/ref/sources/`: 근거 자료 요약 (법·연구·가이드라인, 원문 주소 포함)
 - `docs/HANDOFF.md`: 분리 경위와 작업 기록
 - `CLAUDE.md`: 작업 규칙

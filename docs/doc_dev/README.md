@@ -12,22 +12,22 @@
 
 ## 1. 문서 목록
 
-| 단계 | 문서 | 파일 | 검증 짝 |
-|---|---|---|---|
-| 요구사항 | PRD 제품 요구사항 정의서: 컴패니언 정의, 정체성, 주·보조 기능, 경험 가설 | [PRD](01.PRD/PRD_sojeol.md) | TS §6 인수 기준 |
-| 요구사항 | SRS 소프트웨어 요구사항 명세서: FR·NFR ID | [SRS](02.SRS/SRS_sojeol.md) | TS §2~§5 |
-| 요구사항 | POL 서비스 운영 정책서: 안전·관계·표현·기억 규칙과 근거 링크 | [POL](03.POL/POL_sojeol.md) | TS §5 축 7, 안전 게이트 |
-| 설계 | SDD 설계서: 아키텍처, 턴 흐름, 프롬프트 구성, 상태 규칙, 데이터 | [SDD](04.SDD/SDD_sojeol.md) | TS §2 단위, §3 통합 |
-| 테스트 | TS 테스트·평가 명세서: 단위·게이트·8개 평가 축·인수 기준 | [TS](05.TS/TS_sojeol.md) | |
-| 추적 | RTM 요구사항 추적표: SRS ↔ PRD·POL·SDD·TS | [RTM](06.RTM/RTM_sojeol.md) | 전 단계 |
-| 설계 | IA 정보 구조·화면 흐름: 지금 화면, 대화 중심 목표 구조, 대화가 끝나는 경로 | [IA](07.IA/IA_sojeol.md) | SDD §9 S4 화면 점검 |
+| 단계 | 문서 | 영문 명칭 | 파일 | 검증 짝 |
+|---|---|---|---|---|
+| 요구사항 | PRD 제품 요구사항 정의서: 컴패니언 정의, 정체성, 주·보조 기능, 경험 가설 | Product Requirements Document | [PRD](01.PRD/PRD_sojeol.md) | TS §6 인수 기준 |
+| 요구사항 | SRS 소프트웨어 요구사항 명세서: FR·NFR ID | Software Requirements Specification | [SRS](02.SRS/SRS_sojeol.md) | TS §2~§5 |
+| 요구사항 | Model Spec 모델 행동 명세: 안전·관계·표현·기억 규칙과 근거 링크 | Model Spec | [Model Spec](03.SPEC/MODEL_SPEC_sojeol.md) | TS §5 축 7, 안전 게이트 |
+| 설계 | SDD 설계서: 아키텍처, 턴 흐름, 프롬프트 구성, 상태 규칙, 데이터 | Software Design Description | [SDD](04.SDD/SDD_sojeol.md) | TS §2 단위, §3 통합 |
+| 테스트 | TS 테스트·평가 명세서: 단위·게이트·8개 평가 축·인수 기준 | Test Specification | [TS](05.TS/TS_sojeol.md) | |
+| 추적 | RTM 요구사항 추적표: SRS ↔ PRD·Model Spec·SDD·TS | Requirements Traceability Matrix | [RTM](06.RTM/RTM_sojeol.md) | 전 단계 |
+| 설계 | IA 정보 구조·화면 흐름: 지금 화면, 대화 중심 목표 구조, 대화가 끝나는 경로 | Information Architecture | [IA](07.IA/IA_sojeol.md) | SDD §9 S4 화면 점검 |
 
 ```mermaid
 flowchart LR
-  PRD --> SRS & POL --> SDD --> CODE[구현]
+  PRD --> SRS & SPEC[Model Spec] --> SDD --> CODE[구현]
   CODE --> UT[TS 단위] --> GATE[안전 게이트] --> EV[TS 평가 축] --> ACC[TS 인수 기준]
   SDD -.검증.- UT
-  POL -.검증.- GATE
+  SPEC -.검증.- GATE
   SRS -.검증.- EV
   PRD -.검증.- ACC
 ```
@@ -40,19 +40,19 @@ flowchart LR
 
 ## 2. 만들지 않은 문서
 
-| 문서 | 처리 |
-|---|---|
-| SB 화면설계서 | IA §3 화면 표로 대신함. 화면이 여섯 개 남짓이고 Gradio 구성이라 화면별 상세 설계서는 과함. IA는 2026-12-14 재설계로 만듦 |
-| SA 시스템 아키텍처 | SDD §2~§3에 합침 (모듈 수가 적고 서버·앱 분리 없음) |
-| UAT 인수 테스트 | TS §6 인수 기준에 합침 (외부 인수 주체 없음, 경험 가설 설문만 별도) |
-| ERD, API 명세 | SDD §6 데이터, 함수 시그니처의 정본은 코드 |
-| 결함 관리 대장 | 평가 로그와 TS §7 측정 기록으로 대신함 |
+| 문서 | 영문 명칭 | 처리 |
+|---|---|---|
+| SB 화면설계서 | Storyboard | IA §3 화면 표로 대신함. 화면이 여섯 개 남짓이고 Gradio 구성이라 화면별 상세 설계서는 과함. IA는 2026-12-14 재설계로 만듦 |
+| SA 시스템 아키텍처 | System Architecture | SDD §2~§3에 합침 (모듈 수가 적고 서버·앱 분리 없음) |
+| UAT 인수 테스트 | User Acceptance Test | TS §6 인수 기준에 합침 (외부 인수 주체 없음, 경험 가설 설문만 별도) |
+| ERD, API 명세 | Entity Relationship Diagram, Application Programming Interface Specification | SDD §6 데이터, 함수 시그니처의 정본은 코드 |
+| 결함 관리 대장 | Defect Log | 평가 로그와 TS §7 측정 기록으로 대신함 |
 
 ---
 
 ## 3. 운영 규칙
 
-- **반영 순서**: PRD → SRS·POL → SDD → TS → RTM. ID가 바뀌면 같은 커밋에서 RTM까지
+- **반영 순서**: PRD → SRS·Model Spec → SDD → TS → RTM. ID가 바뀌면 같은 커밋에서 RTM까지
 - **버전**: 초안·검토 중 v0.x, 사용자 승인 기준선 v1.0. 각 문서 끝 변경 이력 표 (최신이 맨 위)
 - **일시**: `YYYY-MM-DD HH:MM` (KST), 추정하지 않고 시계로 확인
 - **근거**: 외부 자료는 `docs/ref/sources/`에 요약 파일(원문 주소, 읽은 시각, 원문·요약본 여부)을 두고 링크. 근거가 없으면 "설계 선택"
@@ -63,7 +63,7 @@ flowchart LR
 
 | 구분 | 대상 | 방식 |
 |---|---|---|
-| 큰 V (기준선) | PRD, SRS, POL, SDD, RTM | 바뀌면 반영 순서대로 고침 |
+| 큰 V (기준선) | PRD, SRS, Model Spec, SDD, RTM | 바뀌면 반영 순서대로 고침 |
 | 작은 반복 | 프롬프트·코드, TS 평가 | 채택 기준 정하기 → 고치기 → pytest·안전 게이트 → 바꾼 축 평가 3회 → 판단 → 기록 |
 
 - 반복 규칙

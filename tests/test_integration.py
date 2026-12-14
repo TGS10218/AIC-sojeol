@@ -6,7 +6,7 @@ import pytest
 from PIL import Image
 
 from sojeol import config
-from sojeol.core.models import CrisisOut, MemoryFact, MemoryOut, OptionsOut, StructureOut, TurnReplyOut
+from sojeol.core.models import Choice, CrisisOut, MemoryFact, MemoryOut, OptionsOut, StructureOut, TurnReplyOut
 from sojeol.core.session import SessionController
 from sojeol.llm import client as llm
 from sojeol.store.db import DB
@@ -31,9 +31,10 @@ OPTIONS = {"options": [
 
 class FakeLLM:
     def __init__(self, crisis=False, struct=None, fail_analyze=False, reply_kind="ask", caption=None, facts=(),
-                 reply="그래서 어떻게 하고 싶으세요?"):
+                 reply="그래서 어떻게 하고 싶으세요?", choices=()):
         self.crisis, self.struct, self.fail, self.kind, self.caption = crisis, struct or STRUCT, fail_analyze, reply_kind, caption
         self.reply = reply
+        self.choices = list(choices)  # 턴 응답 칩: (kind, label) 목록
         self.facts = list(facts)  # 사용자 사실 뽑기(MemoryOut) 응답: (text, sensitive) 목록
         self.requests = []
 
@@ -46,7 +47,8 @@ class FakeLLM:
             return CrisisOut(kind="suicide" if hit else "none", evidence=judged[:4] if hit else "", crisis=hit)
         if schema is TurnReplyOut:
             return TurnReplyOut(reply=self.reply, kind=self.kind,
-                                goal="돈 돌려받기" if self.kind == "confirm_goal" else None, image_caption=self.caption)
+                                goal="돈 돌려받기" if self.kind == "confirm_goal" else None, image_caption=self.caption,
+                                choices=[Choice(kind=k, label=l) for k, l in self.choices])
         if schema is MemoryOut:
             return MemoryOut(facts=[MemoryFact(text=t, sensitive=s) for t, s in self.facts])
         if self.fail:
@@ -146,7 +148,7 @@ def test_it_11_crisis_reopen(make):
 def test_it_13_confirm_goal(make):
     ctl, db, _ = make(reply_kind="confirm_goal")
     sid = ctl.start()
-    r = ctl.handle_text(sid, "친구가 돈을 안 갚아요. 관계는 지키고 싶어요")
+    r = ctl.handle_text(sid, "친구가 돈을 안 갚아요. 관계는 지키고 싶어요", chip="sort")  # 목표 확인은 고민 정리 갈래 안에서만
     assert r.reply_kind == "confirm_goal" and r.goal
     ctl.end(sid, NOW)
     assert db.con.execute("SELECT goal FROM ANALYSIS").fetchone()[0]
@@ -335,8 +337,11 @@ def test_new_preset_value_boosts_axis():
 
 def test_reopen_keeps_goal_button(make):
     ctl, _, _ = make(reply_kind="confirm_goal")
-    sid = talk(ctl, 1)
+    sid = ctl.start()
+    ctl.handle_text(sid, "선택지로 정리하기", chip="sort")
     assert ctl.awaiting_goal(sid)
+    ctl3, _, _ = make(reply_kind="confirm_goal")
+    assert not ctl3.awaiting_goal(talk(ctl3, 1))  # 하루 이야기에서는 모델이 목표 확인을 내도 버튼 없음 (FR-CONV-01)
     ctl2, _, _ = make()
     assert not ctl2.awaiting_goal(talk(ctl2, 1))
 
@@ -392,7 +397,7 @@ def test_confirm_goal_reaction_first_then_goal_with_title(make):
     ctl, db, _ = make(reply_kind="confirm_goal")
     ctl.update_settings(user_title="민수님")
     sid = ctl.start()
-    ctl.handle_text(sid, "친구가 돈을 안 갚아요")
+    ctl.handle_text(sid, "친구가 돈을 안 갚아요", chip="sort")
     ai = [t for t in db.turns(sid) if t["speaker"] == "ai"]
     assert [t["kind"] for t in ai] == ["text", "confirm_goal"]
     assert ai[-1]["text"] == "정확히 하자면, 민수님의 현재 목표가 '돈 돌려받기'인 거죠?"

@@ -13,7 +13,7 @@ class MediaError(Exception):
 
 
 def check(path: str, types: list[str], max_mb: int) -> str:
-    """'image' 또는 'video' 반환, 형식·크기 초과면 MediaError (POL §7)."""
+    """'image' 또는 'video' 반환, 형식·크기 초과면 MediaError (Model Spec §7)."""
     ext = Path(path).suffix.lower().lstrip(".")
     if ext not in types or os.path.getsize(path) > max_mb * 1024 * 1024:
         raise MediaError(ext)

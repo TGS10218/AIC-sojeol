@@ -1,4 +1,4 @@
-"""의존 수준 (POL §4-1)."""
+"""의존 수준 (Model Spec §4-1)."""
 
 
 def level(sessions_7d: int, same_issue_7d: int, executed: int, done: int, cfg: dict) -> str:

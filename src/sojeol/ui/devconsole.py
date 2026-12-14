@@ -1,5 +1,5 @@
 """개발자 콘솔 (MVP v0.5.0, v0.6.0부터 비밀번호 잠금). 운영 중 상태를 한 화면에서 봄: 시스템·자격 증명 상태, LLM 호출 기록(지연·토큰·오류),
-데이터 현황, 위기 감지 기록(원문 없이 규칙 ID만, POL), 프롬프트 버전, 설정값, 로그 파일 보기.
+데이터 현황, 위기 감지 기록(원문 없이 규칙 ID만, Model Spec), 프롬프트 버전, 설정값, 로그 파일 보기.
 화면 그리기만 하고 데이터를 바꾸지 않음. 키·토큰 값은 읽지도 표시하지도 않음 (있음·없음만).
 """
 import hashlib
@@ -139,7 +139,7 @@ def overview(ctl, cfg: dict, app_version: str) -> str:
               ["위기 감지", q("SELECT COUNT(*) FROM CRISIS_EVENT")[0][0]]]
     crisis = [[_kst(r[0]), e(r[1]), e(r[4] or "-"), e(r[2] or "-"), "신고됨" if r[5] else "", e((r[3] or "")[:8])] for r in q(
         "SELECT created_at, source, rule_ids, session_id, kind, reported_at FROM CRISIS_EVENT ORDER BY id DESC LIMIT 10")]
-    # 근거 구절은 사용자 원문이라 저장하지 않음 (POL). 출처·종류·규칙별 횟수와 오판 신고율로 판정기를 점검
+    # 근거 구절은 사용자 원문이라 저장하지 않음 (Model Spec). 출처·종류·규칙별 횟수와 오판 신고율로 판정기를 점검
     by_src = [[e(r[0] or "-"), e(r[1] or "-"), r[2], r[3]] for r in q(
         "SELECT source, kind, COUNT(*), COUNT(reported_at) FROM CRISIS_EVENT GROUP BY source, kind ORDER BY 3 DESC")]
     rule_n: dict[str, int] = {}
@@ -161,7 +161,7 @@ def overview(ctl, cfg: dict, app_version: str) -> str:
             + "<h3>LLM 호출 기록 <small class='note'>앱 실행 이후 최근 500건, 본문은 남기지 않음. 비용은 config.yaml 단가로 추정"
               "</small></h3>" + llm_summary(cfg["llm"].get("price_per_mtok"))
             + "<h3>데이터 현황</h3>" + _table(["항목", "개수"], counts)
-            + "<h3>위기 감지 기록 <small class='note'>원문 없이 규칙 ID만 (POL)</small></h3>"
+            + "<h3>위기 감지 기록 <small class='note'>원문 없이 규칙 ID만 (Model Spec)</small></h3>"
             + _table(["시각", "출처", "종류", "규칙 ID", "오판 신고", "대화 주제 ID 앞자리"], crisis)
             + "<h3>위기 판정 통계 <small class='note'>근거 구절은 원문이라 저장하지 않음</small></h3>"
             + _table(["출처", "종류", "횟수", "오판 신고"], by_src) + _table(["규칙 ID", "걸린 횟수"], by_rule)

@@ -350,7 +350,7 @@ def _face_svg(mood: str, name: str) -> str:
 
 
 def face_html(mood: str | None, name: str) -> str:
-    """대화 화면 반응 상태. None(위기 이력 대화)이면 표정을 그리지 않음 (POL §9-2)."""
+    """대화 화면 반응 상태. None(위기 이력 대화)이면 표정을 그리지 않음 (Model Spec §9-2)."""
     if mood not in _FACE:
         return ""
     return f'<div class="face">{_face_svg(mood, name)}<span>{e(name)} · {MOOD_LABEL[mood]}</span></div>'

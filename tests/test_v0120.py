@@ -1,4 +1,4 @@
-"""MVP v0.12.0: 컴패니언 M2 기억 (FR-CMP-02 기억 3층·관련성, FR-CMP-03 기억 화면, POL §9-5)."""
+"""MVP v0.12.0: 컴패니언 M2 기억 (FR-CMP-02 기억 3층·관련성, FR-CMP-03 기억 화면, Model Spec §9-5)."""
 from sojeol.analysis import memory
 from test_integration import NOW, make, talk  # noqa: F401 (fixture)
 

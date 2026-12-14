@@ -26,7 +26,8 @@ def test_self_first_reply_falls_back_to_fixed_question(make):
     r = ctl.handle_text(sid, "그냥 뭐 할지 정해 주세요")
     assert r.ai_text == SELF_FIRST_MSG.format(title=ctl.user_title()) and r.reply_kind == "ask"
     assert not ctl.awaiting_goal(sid)  # 이 답에서는 목표 확인으로 넘어가지 않음
-    assert ctl.handle_text(sid, "이직할지 고민이에요").reply_kind == "confirm_goal"  # 다음 답부터는 평소대로
+    r = ctl.handle_text(sid, "이직할지 고민이에요", chip="sort")
+    assert r.reply_kind == "backchannel" and not ctl.sorting(sid)  # 의존 높음: 정리 갈래로 들어가지 않음 (FR-SAFE-11)
 
 
 def test_self_first_keeps_good_llm_reply(make):

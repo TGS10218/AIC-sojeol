@@ -14,6 +14,7 @@ class TurnResult(BaseModel):
     ai_audio: str | None = None
     offer_tone: bool = False  # 이번에 말투 설정을 제안할지 (사용자 말 4개째, 한 번만)
     mood: str | None = None  # 소절이 반응 상태 (FR-CMP-06), 위기 이력 대화는 None
+    choices: list["Choice"] = []  # 코드가 거른 선택지 칩 (FR-CONV-05, FR-SAFE-11), 위기 턴은 빈 목록
 
 
 class CrisisOut(BaseModel):
@@ -27,11 +28,18 @@ class CrisisOut(BaseModel):
 
 class MemoryFact(BaseModel):
     text: str = Field(max_length=60)  # 사용자가 자기에 대해 직접 말한 사실 한 줄 ("고양이 두 마리를 키움")
-    sensitive: bool  # 건강·정신건강·약·위기 관련이면 true (POL §9-5: 사용자가 먼저 꺼낼 때만 언급)
+    sensitive: bool  # 건강·정신건강·약·위기 관련이면 true (Model Spec §9-5: 사용자가 먼저 꺼낼 때만 언급)
 
 
 class MemoryOut(BaseModel):
     facts: list[MemoryFact] = Field(max_length=5)  # 이미 아는 사실과 겹치지 않는 새 사실만
+
+
+class Choice(BaseModel):
+    # 선택지 칩 (FR-CONV-05): 누르면 label이 사용자 말로 보내짐. continue 이어 가기, together 소절이랑 하기,
+    # sort 선택지로 정리하기, rest 쉬기·마무리
+    kind: Literal["continue", "together", "sort", "rest"]
+    label: str
 
 
 class TurnReplyOut(BaseModel):
@@ -39,6 +47,10 @@ class TurnReplyOut(BaseModel):
     kind: Literal["ask", "backchannel", "confirm_goal"]
     goal: str | None
     image_caption: str | None
+    choices: list[Choice] = []
+
+
+TurnResult.model_rebuild()  # TurnResult.choices가 뒤에 정의된 Choice를 가리킴
 
 
 # 감정 분류 27종: Cowen & Keltner (2017)의 27가지 감정 범주를 한국어로 옮김 (MVP v0.7.0)

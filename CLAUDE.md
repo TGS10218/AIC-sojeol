@@ -109,8 +109,8 @@
 
 ## 문서
 
-- `docs/doc_dev/`: 소절이 V모델 문서 (PRD, SRS, POL, SDD, TS, RTM). IA·SB·SA·UAT는 생략하거나 합침 (`docs/doc_dev/README.md` §2). 뭔일 기준 문서는 태그 `v0.16.0`에만 남음
-- `docs/ref/sources/`: 근거 자료 요약 (법·연구·가이드라인). POL 규칙마다 여기로 링크, 근거가 없으면 "설계 선택"
+- `docs/doc_dev/`: 소절이 V모델 문서 (PRD, SRS, Model Spec, SDD, TS, RTM). IA·SB·SA·UAT는 생략하거나 합침 (`docs/doc_dev/README.md` §2). 뭔일 기준 문서는 태그 `v0.16.0`에만 남음
+- `docs/ref/sources/`: 근거 자료 요약 (법·연구·가이드라인). Model Spec 규칙마다 여기로 링크, 근거가 없으면 "설계 선택"
 - 문서 형식: 머리말에 기준 문서 버전, 끝에 변경 이력 표(최신이 맨 위). 초안 v0.x
 
 ## 한국어 작성 규칙 (사용자 지시)

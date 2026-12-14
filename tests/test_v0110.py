@@ -17,14 +17,16 @@ def _capture(monkeypatch, out):
 def _check(system):
     assert system.startswith("# 정체성: 노을")  # 정체성이 맨 앞, 이름 치환됨
     assert "{assistant_name}" not in system and "사용자님" not in system and "형" in system
-    assert "사람인 척하기" in system  # POL §9-4(금지 표현)
+    assert "사람인 척하기" in system  # Model Spec §9-4(금지 표현)
 
 
 def test_turn_reply_gets_persona(monkeypatch):
     seen = _capture(monkeypatch, TurnReplyOut(reply="그렇군요.", kind="ask", goal=None, image_caption=None))
     structurer.reply([("user", "친구랑 싸웠어요")], "노을", "m", user_title="형")
     _check(seen[0])
-    assert "# 이번 일: 대화 턴 응답" in seen[0]
+    assert "# 이번 일: 하루 이야기 나누기" in seen[0] and "선택지 칩 (choices)" in seen[0]
+    structurer.reply([("user", "이직할까요")], "노을", "m", sort=True)
+    assert "# 이번 일: 고민 정리" in seen[1] and "선택지 칩 (choices)" in seen[1]
 
 
 def test_mindset_gets_persona(monkeypatch):

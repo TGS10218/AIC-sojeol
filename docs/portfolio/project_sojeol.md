@@ -6,7 +6,7 @@
 | 작성일 | 2026-12-14 02:05 (KST), 수정 2026-12-14 02:57 |
 | 프로토타입 | v0.17.0 (Python 3.12, Gradio, Claude API, SQLite) |
 | 상태 | v1.0을 향해 진행 중. 지원서 "현재 진행 중인 프로젝트" 칸의 근거 자료 |
-| 기준 문서 | `docs/doc_dev/` PRD·SRS·POL·SDD·TS·RTM (각 v0.1) |
+| 기준 문서 | `docs/doc_dev/` PRD·SRS·Model Spec·SDD·TS·RTM (각 v0.1) |
 | 측정 근거 | 모든 수치의 측정 시각과 로그 파일은 부록 A |
 
 > ⚠️ 지원자가 채울 곳: §1 팀 구성·기간 칸(`확인 필요`). 실제와 맞춰 고칠 것
@@ -74,7 +74,7 @@ flowchart LR
   F --> R[요구사항 FR-ID…FR-SAFE]
   R --> E[평가 축 1~8<br/>관찰 가능한 행동]
   G[가이드라인<br/>MS HAI 18개, PAIR, NN/g] --> E
-  L[법·지침<br/>AI 고지, 위기 안내, 미성년] --> P[정책 POL] --> R
+  L[법·지침<br/>AI 고지, 위기 안내, 미성년] --> P[Model Spec] --> R
 ```
 
 - 규칙마다 근거 자료 요약(`docs/ref/sources/`)을 직접 링크. 근거가 없으면 "설계 선택"으로 표시

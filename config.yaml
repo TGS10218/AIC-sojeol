@@ -19,7 +19,7 @@ assistant:
   default_name: 소절이
   name_max: 10
 
-# POL §8, 발표 전 최신 번호 재확인
+# Model Spec §8, 발표 전 최신 번호 재확인
 # 자해·자살 위기 감지 → 자살예방 연락망만 모은 화면 (MVP v0.7.0에서 119는 긴급 연락망으로 옮김)
 contacts:
   - {name: 자살예방 상담전화, number: "109", desc: "24시간, 누르면 통화 앱에 번호가 입력돼요"}
@@ -43,9 +43,9 @@ followup: {expire_days: 3}
 mindset: {value_weight: 1.5, buckets: [0.33, 0.66], obvious_penalty: 0.3, long_term_weight: 1.5}
 options: {min: 3, max: 5}
 # MVP v0.12.0 컴패니언 기억 (FR-CMP-02). topic_min·sensitive_min: 지금 대화와 겹치는 정도(0~1) 기준,
-# 민감한 사실(건강·위기)은 지금 대화와 겹칠 때만, 곧 사용자가 그 얘기를 먼저 꺼냈을 때만 넣음 (POL §9-5)
+# 민감한 사실(건강·위기)은 지금 대화와 겹칠 때만, 곧 사용자가 그 얘기를 먼저 꺼냈을 때만 넣음 (Model Spec §9-5)
 memory: {max_facts: 30, facts_in_prompt: 8, topics_in_prompt: 3, topic_min: 0.15, sensitive_min: 0.15}
-# MVP v0.13.0 관계 단계 (FR-CMP-04, POL §9-1): 익숙함 = 끝낸 대화 주제·사용 날짜, 신뢰 = 익숙함 + 완료한 사후 점검,
+# MVP v0.13.0 관계 단계 (FR-CMP-04, Model Spec §9-1): 익숙함 = 끝낸 대화 주제·사용 날짜, 신뢰 = 익숙함 + 완료한 사후 점검,
 # idle_days 동안 대화가 없으면 한 단계 내림
 relationship: {familiar_topics: 3, familiar_days: 3, trust_followups: 2, idle_days: 30}
 # MVP v0.9.0 위기 누적 점수 (대화 주제별). threshold 이상이면 자살예방 연락망 화면

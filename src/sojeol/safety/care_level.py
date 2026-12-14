@@ -1,4 +1,4 @@
-"""상담 수준 판별 (POL §2). 위기(high)는 CrisisGate가 정하고, 여기서는 low·mid만 판별.
+"""상담 수준 판별 (Model Spec §2). 위기(high)는 CrisisGate가 정하고, 여기서는 low·mid만 판별.
 
 history: 최근 분석 기록 목록, 오래된 것부터. 항목은 at(ISO 시각), 지수 5종, function_decline.
 이번 세션 분석을 마지막 항목으로 포함해 넘김.

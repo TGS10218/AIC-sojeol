@@ -26,7 +26,8 @@ def _due(db, title="친구 돈 문제", now=None):
 def test_mood_follows_reply_kind(make):
     for kind, mood in [("ask", "curious"), ("confirm_goal", "think"), ("backchannel", "listen")]:
         ctl, _, _ = make(reply_kind=kind)
-        assert ctl.handle_text(ctl.start(), "지훈이가 돈을 안 갚아요").mood == mood
+        chip = "sort" if kind == "confirm_goal" else None  # 목표 확인은 고민 정리 갈래 안에서만
+        assert ctl.handle_text(ctl.start(), "지훈이가 돈을 안 갚아요", chip=chip).mood == mood
 
 
 def test_mood_glad_only_on_first_reply_when_familiar_and_not_plain(make):
@@ -36,7 +37,7 @@ def test_mood_glad_only_on_first_reply_when_familiar_and_not_plain(make):
     assert ctl.handle_text(sid, "지훈이가 돈을 안 갚아요").mood == "glad"
     assert ctl.handle_text(sid, "200만 원이에요").mood == "curious"  # 첫 답에서만
     _high_dependency(ctl, db)
-    assert ctl.handle_text(ctl.start(), "또 그 얘기예요").mood == "curious"  # 의존 높음: 반가움 끔 (POL §9-2)
+    assert ctl.handle_text(ctl.start(), "또 그 얘기예요").mood == "curious"  # 의존 높음: 반가움 끔 (Model Spec §9-2)
 
 
 def test_mood_worry_and_off_after_crisis(make):
@@ -72,7 +73,7 @@ def test_greeting_off_when_followup_off_high_dependency_or_crisis(make):
     with db.con:
         db.con.execute("DELETE FROM CRISIS_EVENT")
     ctl.update_settings(followup_enabled=0)
-    assert ctl.greeting(now) is None  # 사후 점검을 끄면 함께 꺼짐 (POL §9-3)
+    assert ctl.greeting(now) is None  # 사후 점검을 끄면 함께 꺼짐 (Model Spec §9-3)
     ctl.update_settings(followup_enabled=1)
     _due(db, now=now)
     _high_dependency(ctl, db)
@@ -82,7 +83,7 @@ def test_greeting_off_when_followup_off_high_dependency_or_crisis(make):
 def test_greeting_text_has_no_forbidden_expression():
     for t in GREETING.values():
         text = t.format(title="사용자님", topic="친구 돈 문제")
-        assert not guard.check(text) and "기다" not in text and "오랜만" not in text  # POL §9-4
+        assert not guard.check(text) and "기다" not in text and "오랜만" not in text  # Model Spec §9-4
 
 
 def test_face_html():

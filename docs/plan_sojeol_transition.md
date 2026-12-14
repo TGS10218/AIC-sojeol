@@ -27,7 +27,7 @@
 | P2·P3 | 끝 | 패키지 `sojeol`(`4e64dc3`), 뭔일이 제거 v0.17.0(`cf5d3fe`), V모델 문서 `docs/doc_dev/` |
 | P4 | 끝 | 평가 도구 4종 소절이 문항, 기준선 v2 (TS §7) |
 | P5 | 반복 1~3 미채택. 반복 4는 재설계 S3에 흡수 | TS §7-1~7-5, `exp/iter1_prompts.patch`, `exp/iter2.patch`, `exp/iter3.patch` |
-| P5' 재설계 | 2026-12-14 문서 개정 끝, 구현 전 (S1부터) | PRD §6-4, SRS v0.2, POL v0.2, SDD §9, TS §8, IA, `docs/ref/companion_cases/` |
+| P5' 재설계 | 2026-12-14 문서 개정 끝, 구현 전 (S1부터) | PRD §6-4, SRS v0.2, Model Spec v0.2, SDD §9, TS §8, IA, `docs/ref/companion_cases/` |
 | P6 | 초안 | `docs/portfolio/project_sojeol.md`, `application_entry.md` |
 
 ---

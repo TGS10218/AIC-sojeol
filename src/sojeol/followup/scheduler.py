@@ -1,4 +1,4 @@
-"""사후 점검 예약·조회·기록·취소 (POL §4-2, SDD §3-5)."""
+"""사후 점검 예약·조회·기록·취소 (Model Spec §4-2, SDD §3-5)."""
 from datetime import datetime, timedelta
 
 from sojeol.store.db import DB

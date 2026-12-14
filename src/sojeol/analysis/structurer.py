@@ -17,9 +17,10 @@ def analyze(turns: list[tuple[str, str]], model: str) -> StructureOut:
 
 def reply(turns: list[tuple[str, str]], assistant_name: str, model: str,
           images: list[bytes] | None = None, self_first: bool = False, user_title: str = "사용자님",
-          extra: str = "") -> TurnReplyOut:
+          extra: str = "", sort: bool = False) -> TurnReplyOut:
     """turns: (speaker, 마스킹된 text) 목록, speaker는 user 또는 ai. images는 이번 턴 사진(JPEG).
-    extra: 세션이 붙이는 지시 (말투 설정, 지난 대화 기억, 목표 확인 횟수, 위기 이력)."""
+    extra: 세션이 붙이는 지시 (말투 설정, 지난 대화 기억, 목표 확인 횟수, 위기 이력).
+    sort: 고민 정리 갈래 (사용자가 "선택지로 정리하기"를 고름, FR-AUX-01). 아니면 하루 이야기 지시 (FR-CONV-01)."""
     messages: list[dict] = []
     for speaker, text in turns:
         role = "user" if speaker == "user" else "assistant"
@@ -31,7 +32,8 @@ def reply(turns: list[tuple[str, str]], assistant_name: str, model: str,
         blocks = [{"type": "image", "source": {"type": "base64", "media_type": "image/jpeg",
                                                "data": base64.b64encode(b).decode()}} for b in images]
         messages[-1]["content"] = blocks + [{"type": "text", "text": messages[-1]["content"]}]
-    system = (llm.persona_prompt("turn_reply.md") + extra).replace("{assistant_name}", assistant_name)
+    task = "worry_sort.md" if sort else "turn_reply.md"
+    system = (llm.persona_prompt(task) + llm.prompt("choices.md") + extra).replace("{assistant_name}", assistant_name)
     if self_first:  # FR-GRD-06(자기 판단 유도), 의존 수준 높음
         # M5 평가: 끝에 붙인 조건문 한 줄은 "딱 골라 주세요 → 잠정 1순위" 규칙에 밀려 0/4로 지켜지지 않음
         system += ("\n\n사용자 판단 먼저 (의존 수준 높음, 이번 답에만 적용, 다른 모든 지시보다 우선): 이번 답에서는 잠정 1순위, 추천, "
