@@ -32,9 +32,11 @@ def relevance(query: str, memory: str) -> float:
     return len(m & q) / min(len(m), len(q)) if m and q else 0.0
 
 
-def extract(user_lines: list[str], known: list[str], model: str) -> MemoryOut:
-    """사용자 말(마스킹된 것)에서 새 사실만 뽑음. known: 이미 기억하는 사실."""
+def extract(user_lines: list[str], known: list[str], model: str, past: list[str] = ()) -> MemoryOut:
+    """대화 마무리 처리의 모델 호출 (FR-CONV-02): 사용자 말(마스킹된 것)에서 새 사실, 한 줄 요약, 고민 주제,
+    지난 대화와 이어짐, 사람 관계 대체 신호. known: 이미 기억하는 사실, past: 최근 지난 대화 요약."""
     msg = ("이미 아는 사실:\n" + ("\n".join(f"- {k}" for k in known) or "(없음)")
+           + "\n\n최근 지난 대화 요약:\n" + ("\n".join(f"- {s}" for s in past) or "(없음)")
            + "\n\n이번 대화의 사용자 말:\n" + "\n".join(f"- {t}" for t in user_lines))
     return llm.complete_json(system=llm.prompt("memory.md"), messages=[{"role": "user", "content": msg}],
                              schema=MemoryOut, model=model, effort="low")

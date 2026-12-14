@@ -106,9 +106,11 @@ def test_ut_safe_11_enforce_then_sanitize():
 
 # --- UT-FUP ---
 def test_ut_fup_01_02_dependency():
-    assert dependency.level(7, 1, 0, 0, CFG) == "high"
-    assert dependency.level(1, 2, 0, 0, CFG) == "mid"
-    assert dependency.level(1, 1, 0, 0, CFG) == "low"
+    assert dependency.level({"reliance_7d": 2}, CFG) == "high"
+    assert dependency.level({"same_worry_7d": 3}, CFG) == "high"
+    assert dependency.level({"delegate_7d": 3}, CFG) == "mid"
+    assert dependency.level({"long_days_7d": 1}, CFG) == "mid"
+    assert dependency.level({"reliance_7d": 0, "delegate_7d": 2}, CFG) == "low"  # 대화 횟수 신호는 없음
 
 
 def _sid(db):

@@ -13,7 +13,7 @@ import gradio as gr
 
 from sojeol import config, logs
 from sojeol.core.models import EMPTY_END, MSG_01, MSG_02, MSG_05, MSG_08, MSG_10, MSG_12, MSG_REPORT, TONE_OFFER
-from sojeol.core.session import MAX_CHOICES, TONES, SessionController
+from sojeol.core.session import GOAL_BTN, MAX_CHOICES, PROACTIVE, TONES, SessionController
 from sojeol.media.frames import MediaError
 from sojeol.store.db import DB
 from sojeol.ui import devconsole, render, widgets
@@ -28,17 +28,10 @@ SORTS = [("최근 순", "opened"), ("생성일 순", "created"), ("이름 순", 
 DIRS = [("내림차순", "desc"), ("오름차순", "asc")]
 DELETE_PHRASE = "삭제하겠습니다"
 VIEWS = [("추천 마인드셋 순위", "r02"), ("멘탈 스테이터스", "r01")]
-HOWTO_STEPS = (
-    '"이야기하기"를 누르면 소절이와 대화하는 화면이 열려요.',
-    "있었던 일을 글로 적거나, 마이크로 말하거나, 사진·영상을 올려 주세요. 말한 내용은 입력란에 글로 먼저 적히니 고친 뒤 보내면 돼요.",
-    "고민을 꺼내면 소절이가 빠진 정황을 몇 가지 묻고, 사용자님이 원하는 목표를 한 문장으로 정리해 맞는지 물어요.",
-    '목표가 맞으면 "이제 뭐할까요?"를 누르세요. 보통 1분 안팎이면 추천 마인드셋 순위가 나와요.',
-    "결과에는 서로 다른 방향의 대처행동 3~5개가 순위대로 나오고, 항목마다 마음가짐, 실행 시점, 후회 가능성 점수가 붙어요. 1순위가 소절이의 추천이에요. \"순위 기준\"을 누르면 점수 근거가 보이고, 👍·👎·✓해봤어요로 소절이에게 알려 줄 수 있어요.",
-    "결과가 와닿지 않으면 2순위 바로 아래 버튼으로 같은 대화를 이어 가거나 다른 대화 주제로 넘어가세요.",
-    "결과 화면 위쪽 전환 버튼으로 멘탈 스테이터스를 열면 이번 대화로 본 지수 5가지와 감정 비중이 보여요. 진단은 아니에요.",
-    '왼쪽 메뉴의 "마음 추이"에서는 지난 7일 동안 대화마다 지수가 어떻게 달라졌는지 그래프로 볼 수 있어요.',
-    '지난 대화 주제는 왼쪽 "대화 목록"에서 다시 열고, ⋮ 버튼으로 주제 명을 바꾸거나 지울 수 있어요. 분석을 한 대화에서는 대화창 오른쪽 "추천내역" 탭으로 지난 추천 순위를 다시 볼 수 있어요.',
-    '"설정"에서 소절이 이름, 내 호칭, 중시하는 가치, 사후 점검, 원본 저장, 대화 원문 보관 기간을 바꾸고 내 데이터를 내려받을 수 있어요.',
+HOWTO_STEPS = (  # 대화 중심 안내 3줄 (IA §3 홈). 고민 정리·추천은 보조 기능이라 따로 설명하지 않음
+    '"이야기하기"를 누르고 오늘 있었던 일을 글, 목소리, 사진으로 들려주세요. 소절이는 AI예요.',
+    "소절이 답 아래 칩을 누르기만 해도 이야기가 이어져요. 결정할 일이 있으면 \"선택지로 정리하기\"를 눌러 보세요.",
+    '왼쪽 "설정"에서 이름·호칭과 소절이가 기억하는 것을 보고 지울 수 있어요. 대화는 이 PC에만 저장돼요.',
 )
 HOWTO = "<h3 class='ptitle'>이렇게 쓰면 돼요</h3><ol class='howto'>" + "".join(f"<li>{x}</li>" for x in HOWTO_STEPS) + "</ol>"
 VIEW_TITLE = {"r02": "추천 마인드셋 순위", "r01": "멘탈 스테이터스"}
@@ -60,7 +53,7 @@ def chat_view(sid: str | None, extra: list[dict] | None = None, last_ai: str | N
             items[-1] = {**items[-1], "text": last_ai}
         else:  # 저장되지 않은 AI 말 (연결 오류 안내 등)
             items.append({"speaker": "ai", "kind": "text", "text": last_ai, "at": None})
-    return widgets.chat_html(items + (extra or []), ctl.report_titles(sid))
+    return widgets.chat_html(items + (extra or []), {})  # 결과 화면이 없으므로 정리 안내 말에 다시보기 북마크를 달지 않음
 
 
 def _ev(evt, key):
@@ -84,7 +77,6 @@ with gr.Blocks(title=f"소절이 v{VERSION}") as demo:
     with gr.Sidebar(label="메뉴"):
         logo = gr.Button("⌂ 소절이 Sojeol", elem_classes="logo")  # 누르면 언제나 홈
         new_btn = gr.Button("새 대화 하기", variant="primary")
-        nav_trend = gr.Button("마음 추이", size="sm")
         nav_set = gr.Button("설정", size="sm")
         gr.Markdown("---")
         gr.Markdown("### 대화 목록")
@@ -101,9 +93,9 @@ with gr.Blocks(title=f"소절이 v{VERSION}") as demo:
 
     # --- H01 홈 ---
     with gr.Column(visible=True) as home:
-        greet = gr.HTML(visible=False)  # 먼저 말 걸기 (FR-CMP-07), 하루 1회
         fup_card = gr.Button(visible=False, variant="secondary")
         with gr.Column(elem_classes="home-wrap"):
+            note_md = gr.Markdown(visible=False, elem_classes="note")  # 소절이 작업 노트, 놓아 두기만 함 (FR-AUTO-03)
             gr.Markdown("# 소절이\n밤마다 노래를 만드는 AI 소절이예요. 오늘 하루 이야기를 들려주세요.")
             start_btn = gr.Button("이야기하기", elem_classes="home-btn")
             with gr.Row(elem_classes="title-row"):
@@ -116,7 +108,7 @@ with gr.Blocks(title=f"소절이 v{VERSION}") as demo:
     with gr.Column(visible=False) as chat_col:
         with gr.Row(equal_height=True, elem_classes="chead"):
             saving_md = gr.Markdown("", elem_classes="note")
-            title_md = gr.Markdown(f"## 대화 · {ctl.assistant_name()}", elem_classes="ptitle")
+            title_md = gr.Markdown(f"## AI {ctl.assistant_name()}", elem_classes="ptitle")  # AI 표식 상시 (FR-SAFE-03)
             end_btn = gr.Button("종료", size="sm", variant="stop", scale=0)  # 분석 없이 홈으로
         face = gr.HTML(padding=False)  # 소절이 반응 상태 (FR-CMP-06)
         chatbot = gr.HTML(js_on_load=widgets.CHAT_JS, padding=False)  # 말풍선·시각·날짜선·리포트 북마크
@@ -124,7 +116,7 @@ with gr.Blocks(title=f"소절이 v{VERSION}") as demo:
         with gr.Row(elem_classes="chips"):  # 선택지 칩 (FR-CONV-05): 누르면 이름표가 사용자 말로 보내짐
             chip_btns = [gr.Button(visible=False, size="sm", min_width=60) for _ in range(MAX_CHOICES)]
         chip_kinds = gr.State([])
-        goal_btn = gr.Button("이제 뭐할까요?", variant="primary", visible=False)
+        goal_btn = gr.Button(GOAL_BTN, variant="primary", visible=False)
         med_btn = gr.Button("응급 증상이면 눌러 주세요: 긴급 연락망 보기", variant="stop", visible=False)
         with gr.Group(visible=False) as tone_card:  # 사용자 말 4개째에 한 번만 넌지시 제안 (처음부터 옵션을 늘어놓지 않음)
             gr.Markdown(TONE_OFFER)
@@ -220,6 +212,8 @@ with gr.Blocks(title=f"소절이 v{VERSION}") as demo:
             title_box = gr.Textbox(label="내 호칭 (1~10자, 예: 민수님)", max_length=10)
             title_save = gr.Button("저장", scale=0)
         tone_set = gr.Radio(TONE_CHOICES, label="대화 말투", visible=False)  # 대화 중 제안을 수락한 뒤에만 보임
+        proactive_set = gr.Radio([(v, k) for k, v in PROACTIVE.items()],
+                                 label="소절이가 먼저 이야기 꺼내기 (가끔: 하루 한 번까지)")  # FR-AUTO-05
         fup_toggle = gr.Checkbox(label="사후 점검")
         notif_btn = gr.Button("사후 점검 브라우저 알림 허용하기", size="sm")
         with gr.Group(visible=False) as fup_confirm:
@@ -282,6 +276,7 @@ with gr.Blocks(title=f"소절이 v{VERSION}") as demo:
                 dev_refresh = gr.Button("새로고침", size="sm", scale=0, min_width=100)
                 dev_ping = gr.Button("LLM 연결 확인 (요금 없음)", size="sm", scale=0, min_width=180)
             dev_ping_md = gr.Markdown()
+            nav_trend = gr.Button("마음 지수·추이 보기 (사용자 화면에는 없음)", size="sm")  # IA §3 개발자 콘솔로 옮김
             dev_html = gr.HTML()
             gr.Markdown("### 로그 보기")
             with gr.Row():
@@ -299,17 +294,16 @@ with gr.Blocks(title=f"소절이 v{VERSION}") as demo:
     with gr.Row(elem_classes="tabbar"):  # 휴대폰 화면에서만 보이는 하단 탭
         tab_home = gr.Button("⌂ 홈", size="sm")
         tab_new = gr.Button("＋ 새 대화", size="sm")
-        tab_trend = gr.Button("마음 추이", size="sm")
         tab_set = gr.Button("설정", size="sm")
 
     COLS = dict(zip(SCREENS, (home, chat_col, result_col, help_col, trend_col, fup_col, set_col, dev_col)))
     ALL = [sid, pending, fid, to_send, list_nonce, nav, *COLS.values(), fup_card, title_md, saving_md, chatbot,
            goal_btn, busy, end_btn, send, box, mic, cam_img, cam_vid, p04, toggle, r01_html, page_md, r02_col, r02, r02b, r01, r01_btns, plot, trend_rng, trend_md,
-           fup_info, fup_q, fup_rank, fup_text, fup_regret, name_box, fup_toggle, fup_confirm, values_box,
+           fup_info, fup_q, fup_rank, fup_text, fup_regret, name_box, fup_toggle, proactive_set, fup_confirm, values_box,
            media_toggle, p05, tag_box, tag_del, wipe1, wipe1_md, wipe2, wipe_text, dev_html, dev_ping_md, dev_file,
            med_btn, med_cat, help_mind, help_body, help_body_md, help_body_guide, home_title, title_box,
            dev_ok, dev_login, dev_body, dev_pw, dev_login_md, dev_log, tone_card, tone_chat, tone_set, week_md, delta_plot,
-           retention, export_file, mem_toggle, mem_items, rel_md, greet, face, chip_kinds, *chip_btns]
+           retention, export_file, mem_toggle, mem_items, rel_md, note_md, face, chip_kinds, *chip_btns]
 
     def go(name: str, extra: dict | None = None) -> dict:
         upd = {c: gr.update(visible=n == name) for n, c in COLS.items()}
@@ -324,10 +318,10 @@ with gr.Blocks(title=f"소절이 v{VERSION}") as demo:
             upd[home_title] = ctl.user_title()
             upd[fup_card] = gr.update(visible=bool(due), value="지난번 그 일, 어떻게 됐어요? 점검하러 가기")
             upd[fid] = due[0]["id"] if due else None
-            g = ctl.greeting()
-            upd[greet] = gr.update(visible=bool(g), value=render.greet_html(g, ctl.assistant_name()))
+            n = ctl.work_note()
+            upd[note_md] = gr.update(visible=bool(n), value=f"**{ctl.assistant_name()} 작업 노트** · 오늘 만든 한 소절 〈{n['title']}〉\n\n> {n['line']}" if n else "")
         if name == "chat":
-            upd[title_md] = f"## 대화 · {ctl.assistant_name()}"
+            upd[title_md] = f"## AI {ctl.assistant_name()}"
             upd[saving_md] = "원본 저장 중" if ctl.settings()["media_save_enabled"] else ""
             if s:
                 upd[face] = render.face_html(ctl.mood(s), ctl.assistant_name())
@@ -418,7 +412,10 @@ with gr.Blocks(title=f"소절이 v{VERSION}") as demo:
 
     def on_start():
         s = ctl.start()
-        return go("chat", {sid: s, chatbot: chat_view(s), goal_btn: gr.update(visible=False)})
+        _bg.submit(ctl.close_stale, s, None, 0)  # 새 대화: 열려 있던 대화들 마무리 처리 (FR-CONV-02)
+        op = ctl.opening(s)  # 계기가 있으면 소절이가 먼저 첫 메시지 (FR-AUTO-01)
+        return go("chat", {sid: s, chatbot: chat_view(s), goal_btn: gr.update(visible=False),
+                           **({face: render.face_html(op.mood, ctl.assistant_name()), **chips_upd(op.choices)} if op else {})})
 
     TYPING = {"speaker": "ai", "kind": "typing", "text": "", "at": None}
 
@@ -500,11 +497,16 @@ with gr.Blocks(title=f"소절이 v{VERSION}") as demo:
         elif r.status == "FAILED":
             gr.Warning(MSG_08)
             yield go("chat", {**done, chatbot: chat_view(s)})
-        else:
-            yield show_result(s, r.output) | done
+        else:  # 결과 화면 대신 대화 안 말과 칩 (IA §3 고민 정리 갈래)
+            tr = ctl.sort_reply(s)
+            yield go("chat", {**done, chatbot: chat_view(s), goal_btn: gr.update(visible=False),
+                              **chips_upd(tr.choices if tr else [])})
 
-    def on_quit():
-        """C01 종료: 분석하지 않고 홈으로. 대화는 목록에 남아 다시 이어 갈 수 있음."""
+    def on_quit(s):
+        """C01 종료: 분석하지 않고 홈으로. 대화 마무리 처리(기억·의존 신호)는 뒤에서 (FR-CONV-02).
+        대화는 목록에 남아 다시 이어 갈 수 있고, 이어 말하면 다시 마무리 대상이 됨."""
+        if s:
+            _bg.submit(ctl.close, s)
         return go("home", {sid: None})
 
     def on_help_back(s):
@@ -533,8 +535,6 @@ with gr.Blocks(title=f"소절이 v{VERSION}") as demo:
         r = ctl.reopen(s)
         if r and r.status == "CRISIS":  # FR-CARE-09(위기 세션 재열람)
             return go("help", {sid: s})
-        if r:
-            return show_result(s, r.output)
         return go("chat", {sid: s, chatbot: chat_view(s), goal_btn: gr.update(visible=ctl.awaiting_goal(s))})
 
     def on_review(s, evt: gr.EventData):
@@ -554,9 +554,6 @@ with gr.Blocks(title=f"소절이 v{VERSION}") as demo:
                 if p != "chat":
                     return go("help", {sid: s})
                 ctl.resume_after_crisis(s)  # 연락망에서 뒤로 가기 = "원래 대화로 돌아가기"와 같게 (누적 점수 낮춤)
-            r = ctl.reopen(s) if p == "result" else None
-            if r and r.output:
-                return show_result(s, r.output)
             return go("chat", {sid: s, chatbot: chat_view(s), goal_btn: gr.update(visible=ctl.awaiting_goal(s))})
         if p == "trend":
             return on_trend(list(render.INDEX))
@@ -642,6 +639,7 @@ with gr.Blocks(title=f"소절이 v{VERSION}") as demo:
     def on_settings():
         p = ctl.settings()
         return go("settings", {name_box: p["assistant_name"], title_box: ctl.user_title(), fup_toggle: bool(p["followup_enabled"]),
+                                 proactive_set: p.get("proactive") or "some",
                                  tone_set: gr.update(visible=bool(p.get("tone_enabled")), value=p.get("tone") or "default"),
                                  retention: p.get("retention_days") or 0, export_file: gr.update(visible=False, value=None),
                                  media_toggle: bool(p["media_save_enabled"]), **_values_ui(), **_mem_ui(),
@@ -776,7 +774,7 @@ with gr.Blocks(title=f"소절이 v{VERSION}") as demo:
             lambda f: on_file(f, True), cam, ALL, show_progress="hidden")
     p04_yes.click(lambda p, s: on_consent(True, p, s), [pending, sid], ALL)
     p04_no.click(lambda p, s: on_consent(False, p, s), [pending, sid], ALL)
-    end_btn.click(on_quit, None, ALL)
+    end_btn.click(on_quit, [sid], ALL)
     goal_btn.click(on_end, sid, ALL, show_progress="hidden")
     help_back.click(on_help_back, sid, ALL)
     fa_btn.click(on_false_alarm, sid, None)
@@ -797,7 +795,6 @@ with gr.Blocks(title=f"소절이 v{VERSION}") as demo:
         : '알림이 꺼져 있어요. 브라우저 주소창 왼쪽 설정에서 바꿀 수 있어요.')); }""")
     tab_home.click(lambda: go("home"), outputs=ALL)
     tab_new.click(on_start, outputs=ALL)
-    tab_trend.click(on_trend, chips, ALL)
     tab_set.click(on_settings, outputs=ALL)
     toggle.input(on_toggle, [toggle, r01_html], [toggle, r02_col, r01, r01_btns, page_md], show_progress="hidden",
                  queue=False)
@@ -845,6 +842,7 @@ with gr.Blocks(title=f"소절이 v{VERSION}") as demo:
     fup_save.click(on_fup_save, [fid, fup_rank, fup_text, fup_regret], ALL)
     name_save.click(on_name, name_box, ALL)
     fup_toggle.input(on_fup_toggle, fup_toggle, ALL)
+    proactive_set.input(lambda v: ctl.update_settings(proactive=v), proactive_set, None)
     fup_off_yes.click(lambda: on_fup_off(True), outputs=ALL)
     fup_off_no.click(lambda: on_fup_off(False), outputs=ALL)
     values_box.input(on_values, values_box, ALL)
@@ -862,6 +860,8 @@ with gr.Blocks(title=f"소절이 v{VERSION}") as demo:
     wipe_text.submit(on_wipe_confirm, wipe_text, ALL)
     def on_load():
         n = ctl.apply_retention()  # 보관 기간이 지난 대화 원문 정리
+        _bg.submit(ctl.close_stale)  # 30분 넘게 멈춘 대화와 실패했던 마무리 처리 (FR-CONV-02·03)
+        _bg.submit(ctl.make_work_note)  # 오늘의 한 소절, 다음에 홈을 열 때 보임 (FR-AUTO-03)
         if n:
             gr.Info(f"보관 기간이 지난 대화 {n}개의 원문을 지웠어요. 분석 결과는 남아 있어요.")
         return go("home")

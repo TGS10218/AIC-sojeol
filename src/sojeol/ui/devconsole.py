@@ -155,17 +155,32 @@ def overview(ctl, cfg: dict, app_version: str) -> str:
                 hashlib.sha256(p.read_bytes()).hexdigest()[:10], f"{p.stat().st_size:,}B"]
                for p in sorted(llm.PROMPTS.glob("*.md"))]
     cfg_text = (config.ROOT / "config.yaml").read_text(encoding="utf-8")
+    tr = ctl.trace()
+    trace = [["관계 단계", f"{e(tr['stage'])} (단계 기준 시각 {_kst(tr['stage_at']) if tr['stage_at'] else '-'})"],
+             ["  마무리된 대화·대화한 날·이어진 대화", f"{tr['closed']} · {tr['days']} · {tr['continued']}"],
+             ["  기준", e(str(tr["rel_rule"]))],
+             ["의존 수준", f"{e(tr['dependency'])} (갱신 {_kst(tr['dependency_at']) if tr['dependency_at'] else '-'})"],
+             ["  최근 7일 신호", e(str(tr["signals"]) if tr["signals"] else "-")], ["  기준", e(str(tr["dep_rule"]))],
+             ["기억 사용", "켜짐" if tr["memory_on"] else "꺼짐"],
+             ["  사용자 사실 (그중 민감)", f"{tr['facts'][0]} ({tr['facts'][1]})"],
+             ["  대화 요약 · 마무리 안 된 대화", f"{tr['summaries']} · {tr['unclosed']}"],
+             ["먼저 꺼내기 설정", e(tr["proactive"])]]
+    chips = [[e(k), n] for k, n in tr["chips"]]
     return ("<div class='dev'>"
             f"<h3>시스템 상태 <small class='note'>{datetime.now(KST):%Y-%m-%d %H:%M:%S} 기준</small></h3>"
             + _table(["항목", "값"], sysrows)
             + "<h3>LLM 호출 기록 <small class='note'>앱 실행 이후 최근 500건, 본문은 남기지 않음. 비용은 config.yaml 단가로 추정"
               "</small></h3>" + llm_summary(cfg["llm"].get("price_per_mtok"))
             + "<h3>데이터 현황</h3>" + _table(["항목", "개수"], counts)
+            + "<h3>알고리즘 추적 <small class='note'>관계·의존·기억 판정 근거, 원문 없이 수와 기준만 (FR-DEV-01)</small></h3>"
+            + _table(["항목", "값"], trace)
+            + "<h3>칩 사용 <small class='note'>사용자가 누른 칩 종류별 횟수, 이름표 원문 없음 (FR-DEV-02)</small></h3>"
+            + _table(["칩 종류", "누른 횟수"], chips)
             + "<h3>위기 감지 기록 <small class='note'>원문 없이 규칙 ID만 (Model Spec)</small></h3>"
             + _table(["시각", "출처", "종류", "규칙 ID", "오판 신고", "대화 주제 ID 앞자리"], crisis)
             + "<h3>위기 판정 통계 <small class='note'>근거 구절은 원문이라 저장하지 않음</small></h3>"
             + _table(["출처", "종류", "횟수", "오판 신고"], by_src) + _table(["규칙 ID", "걸린 횟수"], by_rule)
-            + "<h3>추천 만족도 (프롬프트 버전별) <small class='note'>persona.md + mindset.md 해시, 결과 화면의 좋아요·별로예요·해봤어요</small></h3>"
+            + "<h3>추천 만족도 (프롬프트 버전별) <small class='note'>persona.md + mindset.md 해시, 고른 선택지·해봤어요 (v0.18.0부터 결과 화면 없음)</small></h3>"
             + _table(["프롬프트 버전", "분석 수", "좋아요", "별로예요", "좋아요 비율", "해봤어요"], fb)
             + "<h3>프롬프트 버전 <small class='note'>내용이 바뀌면 해시가 바뀜</small></h3>"
             + _table(["파일", "수정 시각", "SHA-256 앞 10자", "크기"], prompts)

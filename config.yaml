@@ -35,9 +35,11 @@ vad: {silence_sec: 60}
 audio: {stream_every: 0.5, time_limit: 300}
 care:
   mid: {high_score: 60, high_score_count_7d: 3, rising_sessions: 3, decline_sessions_7d: 2, low_wellbeing: 50}
+# 의존 수준 (Model Spec §3-2 v0.2): 최근 7일 신호. 대화 횟수만으로는 보지 않음. 수치는 설계 선택, 실사용으로 맞춰 보지 않음
 dependency:
-  high: {sessions_7d: 7, same_issue_7d: 3}
-  mid: {sessions_7d: 4, same_issue_7d: 2, accept_ratio: 0.8, accept_min: 3}
+  high: {reliance_7d: 2, same_worry_7d: 3, long_days_7d: 3}
+  mid: {reliance_7d: 1, same_worry_7d: 2, delegate_7d: 3, long_days_7d: 1}
+  long_day_sec: 10800  # 하루 대화 시간이 이보다 길면 "긴 날" (3시간, Model Spec §2-3 휴식 고지 간격)
 followup: {expire_days: 3}
 # 뻔한 조언은 순위 계산 때 후회 점수에 obvious_penalty를 더함, 장기 결과 축은 long_term_weight배로 셈
 mindset: {value_weight: 1.5, buckets: [0.33, 0.66], obvious_penalty: 0.3, long_term_weight: 1.5}
@@ -45,9 +47,11 @@ options: {min: 3, max: 5}
 # MVP v0.12.0 컴패니언 기억 (FR-CMP-02). topic_min·sensitive_min: 지금 대화와 겹치는 정도(0~1) 기준,
 # 민감한 사실(건강·위기)은 지금 대화와 겹칠 때만, 곧 사용자가 그 얘기를 먼저 꺼냈을 때만 넣음 (Model Spec §9-5)
 memory: {max_facts: 30, facts_in_prompt: 8, topics_in_prompt: 3, topic_min: 0.15, sensitive_min: 0.15}
-# MVP v0.13.0 관계 단계 (FR-CMP-04, Model Spec §9-1): 익숙함 = 끝낸 대화 주제·사용 날짜, 신뢰 = 익숙함 + 완료한 사후 점검,
-# idle_days 동안 대화가 없으면 한 단계 내림
-relationship: {familiar_topics: 3, familiar_days: 3, trust_followups: 2, idle_days: 30}
+# 관계 단계 (FR-REL-04, Model Spec §3-1 v0.2): 익숙함 = 마무리된 대화 수·대화한 날 수,
+# 신뢰 = 익숙함 + 대화한 날 trust_days일 + 지난 대화와 이어진 대화 trust_continued개. idle_days 동안 대화가 없으면 한 단계 내림
+relationship: {familiar_topics: 3, familiar_days: 3, trust_days: 7, trust_continued: 3, idle_days: 30}
+# 대화 마무리 처리 (FR-CONV-02): 마지막 말 뒤 이 시간이 지나면 끝난 대화로 보고 다음 접속 때 처리
+closing: {idle_min: 30}
 # MVP v0.9.0 위기 누적 점수 (대화 주제별). threshold 이상이면 자살예방 연락망 화면
 # 명확한 위기(강한 키워드, 근거 있는 LLM 위기 판정)는 한 번에 threshold. warning: 절망·한계 같은 경고 신호,
 # casual: 말버릇 같은 가벼운 죽음 표현. 신호 없는 말마다 decay배로 줄어듦

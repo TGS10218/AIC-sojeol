@@ -9,8 +9,7 @@ from test_integration import NOW, make, talk  # noqa: F401 (fixture)
 
 def _high_dependency(ctl, db):
     ctl.end(talk(ctl, 1), NOW)
-    with db.con:
-        db.con.execute("UPDATE ANALYSIS SET dependency_level = 'high'")
+    db.set_profile(dependency_level="high")  # 의존 수준은 대화 마무리 처리가 사용자 상태에 저장 (FR-SAFE-06)
 
 
 def _due(db, title="친구 돈 문제", now=None):
@@ -89,5 +88,4 @@ def test_greeting_text_has_no_forbidden_expression():
 def test_face_html():
     for m in render.MOOD_LABEL:
         assert "<svg" in render.face_html(m, "소절이") and render.MOOD_LABEL[m] in render.face_html(m, "소절이")
-    assert render.face_html(None, "소절이") == "" and render.greet_html(None, "소절이") == ""
-    assert "&lt;b&gt;" in render.greet_html({"text": "<b>", "mood": "glad"}, "소절이")
+    assert render.face_html(None, "소절이") == ""

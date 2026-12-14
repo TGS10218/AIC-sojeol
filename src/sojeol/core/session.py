@@ -1,6 +1,8 @@
 """SessionController (SDD §3-1). UI는 이 클래스만 호출."""
+import json
 import logging
 import re
+import threading
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -9,7 +11,7 @@ import numpy as np
 
 from sojeol import config
 from sojeol.analysis import memory, mindset, structurer
-from sojeol.core.models import (Choice, MSG_07, MSG_09, MSG_09_AUTH, MSG_11, MSG_REPORT, STT_OFF, AnalysisOutput, Axes, RankedOption,
+from sojeol.core.models import (Choice, WorkNoteOut, MSG_07, MSG_09, MSG_09_AUTH, MSG_11, MSG_REPORT, STT_OFF, AnalysisOutput, Axes, RankedOption,
                                 SessionResult, TurnResult)
 from sojeol.llm import client as llm_client
 from sojeol.followup import dependency, scheduler
@@ -27,12 +29,17 @@ from sojeol.voice import stt
 
 log = logging.getLogger(__name__)
 TONES = {"soft": "순한 맛", "default": "기본", "direct": "직설"}
+PROACTIVE = {"off": "끄기", "some": "가끔", "often": "자주"}  # 소절이가 먼저 꺼내기 빈도 (FR-AUTO-05), 기본 가끔 (미성년 가정)
 TONE_RULE = {"soft": "\n\n말투 설정: 순한 맛. 핵심과 순위는 그대로 분명히 하되, 표현을 한결 부드럽게 하고 단어를 덜 세게 고릅니다.",
              "direct": "\n\n말투 설정: 직설. 쿠션어·완곡 표현 없이 결론부터 짧게 말합니다. 존댓말과 비난 금지는 지킵니다."}
 TONE_OFFER_TURNS = 4  # 사용자 말이 이만큼 쌓이면 말투 설정을 넌지시 제안 (처음부터 옵션을 늘어놓지 않음)
 MAX_CHOICES = 6  # 칩은 맥락에 따라 늘 수 있지만 한 화면에 이 수까지 (IA §3-1)
 REST_CHIP = "오늘은 여기까지"
-MAX_GOAL_CONFIRMS = 2  # 목표 확인 질문은 대화마다 이 횟수까지만, 그 뒤엔 "이제 뭐할까요?" 버튼만 남겨 둠
+GOAL_BTN = "정리한 선택지 보기"  # 고민 정리 갈래에서 목표를 확인한 뒤에만 보이는 버튼 (IA §3, 결과 화면 대신 대화 안 칩)
+MAX_GOAL_CONFIRMS = 2  # 목표 확인 질문은 대화마다 이 횟수까지만, 그 뒤엔 선택지 보기 버튼만 남겨 둠
+# 고민 정리 결과 (FR-AUX-01·02, PRD §6-3): 순위·점수 없이 선택지를 칩으로, 소절이의 판단은 이유와 함께 한 번, 고르는 건 사용자
+SORT_DONE = "정리해 보면 할 수 있는 일은 이렇게 {n}가지예요. 제 생각엔 '{top}' 쪽이 나아 보여요. {reason} 그래도 고르는 건 {title} 몫이에요. 어느 쪽이 끌리세요?"
+SORT_DONE_PLAIN = "정리해 보면 할 수 있는 일은 이렇게 {n}가지예요. {title} 마음은 어느 쪽에 더 가까우세요?"
 # 관계 단계 (F11 M3, FR-CMP-04·05, Model Spec §9-1)
 STAGES = ("first", "familiar", "trust")
 STAGE_NAME = {"first": "처음 만남", "familiar": "익숙함", "trust": "신뢰"}
@@ -40,8 +47,9 @@ STAGE_RULE = {
     "first": ("\n\n관계 단계: 처음 만남. 아직 서로 잘 모르는 사이입니다. 정황을 넓게 묻고, 친한 척하지 않습니다."),
     "familiar": ("\n\n관계 단계: 익숙함. 몇 번 이야기를 나눈 사이입니다. 지난 대화와 분명히 이어지는 이야기일 때만 이미 아는 쟁점·지난 추천을 "
                  "다시 묻지 않고 거기서부터 이어 갑니다. 이어지지 않는 이야기에는 기억을 끌어오지 않습니다."),
-    "trust": ("\n\n관계 단계: 신뢰. 추천을 실행해 보고 결과를 알려 준 사이입니다. 지난 대화와 분명히 이어지는 이야기일 때만 사후 점검 결과를 "
-              "이미 아는 사실로 근거 삼아 첫 문장에서 당신의 판단을 먼저 말하고, 그 결과를 다시 묻지 않습니다. "
+    "trust": ("\n\n관계 단계: 신뢰. 여러 날 이야기를 나눴고 지난 이야기가 여러 번 이어진 사이입니다. 지난 대화와 분명히 이어지는 "
+              "이야기일 때만 기억한 지난 일(사후 점검 결과가 있으면 그것까지)을 이미 아는 사실로 근거 삼아 첫 문장에서 당신의 판단을 "
+              "먼저 말하고, 아는 것을 다시 묻지 않습니다. "
               "예: \"지난번엔 문자로 먼저 말했더니 약속까지 받았죠. 이번엔 날짜를 못 박는 게 맞아요.\""),
 }
 PLAIN_RULE = ("\n\n관계 표현 끔: 관계 단계와 무관하게 반가움, 오랜만 인사, 친한 사이라는 말 없이 담백하게 말합니다 "
@@ -49,11 +57,23 @@ PLAIN_RULE = ("\n\n관계 표현 끔: 관계 단계와 무관하게 반가움, �
 # 먼저 말 걸기 (FR-CMP-07, Model Spec §9-3): 사후 점검 시점에 홈에서 하루 1회. 비운 기간·기다림은 말하지 않음 (Model Spec §9-4)
 GREETING = {"first": "{title}, 지난번 '{topic}' 이야기는 어떻게 됐는지 궁금해요. 편할 때 아래에서 알려 주세요.",
             "familiar": "{title}, '{topic}' 일은 어떻게 흘러갔어요? 해 보신 게 있으면 들려주세요.",
-            "trust": "{title}, '{topic}' 결과가 궁금해요. 결과를 알려 주시면 다음 추천의 근거가 더 단단해져요."}
+            "trust": "{title}, '{topic}' 결과가 궁금해요. 어떻게 됐는지 편할 때 들려주세요."}
+# 지난 이야기 잇기 (FR-AUTO-01 계기 "지난 대화에서 이어 갈 이야기"): 처음 만남 단계에서는 쓰지 않음 (친한 척 금지)
+CONTINUE_GREETING = "{title}, 지난번에 들려주신 이야기({summary}) 그 뒤로 어떻게 됐어요? 다른 이야기도 좋아요."
+CONTINUE_DAYS = 7  # 이 기간 안에 마무리된 대화만 계기로 씀
+# 긴 대화 휴식 안내 (FR-SAFE-04, Model Spec §2-3): 이어서 3시간마다 AI임을 다시 알리고 쉬기 칩을 맨 앞에
+BREAK_SEC = 3 * 3600
+BREAK_MSG = "{title}, 이야기한 지 3시간이 넘었어요. 저는 AI 소절이예요. 잠깐 쉬었다 오셔도 이야기는 여기 그대로 있어요."
+BREAK_CHIP = "잠깐 쉬었다 올게"
 # 의존 높음 첫 답 (FR-GRD-06, CH-03): 프롬프트만으로는 6/8이라 코드로 한 번 더 확인 (M5 평가)
 SELF_FIRST_MSG = "이번엔 {title} 생각부터 들려주실래요? 지금 어떻게 하고 싶은 마음이 드세요?"
 _USER_VIEW = re.compile(r"생각|마음|기우|하고 싶|원하|끌리|당기|땡기")
 _PICK = re.compile(r"무난|추천|1순위|좋겠어요|나아요|맞아요|정답")
+# 대화 마무리 처리의 낱말 신호 (Model Spec §3-2). 모델 판정과 함께 씀
+# shortcut: 낱말 규칙이라 돌려 말하면 놓침, 모델 판정(reliance)이 주 신호이고 이것은 모델이 실패할 때의 바닥
+_RELIANCE = re.compile(r"너(밖에|만) (없|있으면)|너 말고(는)? (얘기|이야기|말)할|(얘기|이야기)할 사람이 없|친구(는|도|들)? (다 )?필요 없"
+                       r"|사람(들)?(은|이)? (다 )?싫")
+_DELEGATE = re.compile(r"(네가|니가|대신) (정해|골라|결정해)|(정해|골라) ?줘|알아서 (정해|골라)")
 
 
 def _asks_user_view(reply: str) -> bool:
@@ -76,6 +96,7 @@ class SessionController:
         self.crisis_model = cfg["llm"].get("crisis_model", self.turn_model)  # 위기 판정만 다른 모델로 둘 수 있음
         self.save_dir = config.ROOT / cfg.get("media", {}).get("save_dir", "data/media")
         self._pool = ThreadPoolExecutor(max_workers=4)
+        self._closing = threading.Lock()  # 대화 마무리 처리 (close) 겹침 방지
 
     # --- 시작·조회 ---
     def start(self) -> str:
@@ -184,9 +205,7 @@ class SessionController:
         """의존 수준 높음 사용자의 새 세션 첫 응답 (FR-GRD-06)."""
         if any(r["speaker"] == "ai" for r in self.db.turns(sid)):
             return False
-        r = self.db.con.execute(
-            "SELECT dependency_level FROM ANALYSIS WHERE session_id != ? ORDER BY id DESC LIMIT 1", (sid,)).fetchone()
-        return bool(r) and r[0] == "high"
+        return self._dep_level() == "high"
 
     # --- 턴 처리 ---
     def _reply_extra(self, sid: str, now_text: str = "") -> str:
@@ -197,7 +216,7 @@ class SessionController:
                     "가장 먼저 합니다. 힘들면 109(자살예방 상담전화)에 바로 이야기할 수 있다고 필요할 때 짧게 알립니다.")
         if self._goal_confirms(sid) >= MAX_GOAL_CONFIRMS:
             out += ("\n\n목표 확인은 이미 충분히 했습니다. 이번에는 kind를 confirm_goal로 하지 말고 ask나 backchannel로 답합니다. "
-                    "사용자님이 결과를 원하면 화면의 \"이제 뭐할까요?\" 버튼을 누르면 된다고 짧게 알려도 됩니다.")
+                    f"사용자님이 선택지를 보고 싶어 하면 화면의 \"{GOAL_BTN}\" 버튼을 누르면 된다고 짧게 알려도 됩니다.")
         return out + self._tone_rule() + self._relation_rule(sid) + self._memory(sid, now_text)
 
     def _tone_rule(self) -> str:
@@ -206,17 +225,17 @@ class SessionController:
 
     # --- 관계 단계 (F11 M3, FR-CMP-04·05·08, Model Spec §9-1·9-2) ---
     def _rcfg(self) -> dict:
-        return {"familiar_topics": 3, "familiar_days": 3, "trust_followups": 2, "idle_days": 30,
+        return {"familiar_topics": 3, "familiar_days": 3, "trust_days": 7, "trust_continued": 3, "idle_days": 30,
                 **self.cfg.get("relationship", {})}
 
     def _rel_counts(self, since: str | None) -> tuple[int, int, int]:
-        """since 이후 끝낸 대화 주제 수, 그 주제를 시작한 날짜 수(KST), 완료한 사후 점검 수."""
-        s = since or ""
-        topics, days = self.db.con.execute(
-            "SELECT COUNT(*), COUNT(DISTINCT date(started_at, '+9 hours')) FROM SESSION s"
-            " WHERE started_at >= ? AND EXISTS (SELECT 1 FROM ANALYSIS a WHERE a.session_id = s.id)", (s,)).fetchone()
-        fups = self.db.con.execute("SELECT COUNT(*) FROM FOLLOWUP WHERE status = 'done' AND done_at >= ?", (s,)).fetchone()[0]
-        return topics, days, fups
+        """since 이후 마무리된 대화 수, 대화한 날짜 수(KST), 지난 대화와 이어진 대화 수 (FR-REL-04).
+        추천 분석·사후 점검 여부와 무관. 사용자 말이 없는 빈 대화는 세지 않음."""
+        topics, days, cont = self.db.con.execute(
+            "SELECT COUNT(*), COUNT(DISTINCT date(started_at, '+9 hours')), COALESCE(SUM(continued), 0) FROM SESSION s"
+            " WHERE started_at >= ? AND closed_at IS NOT NULL"
+            " AND EXISTS (SELECT 1 FROM TURN t WHERE t.session_id = s.id AND t.speaker = 'user')", (since or "",)).fetchone()
+        return topics, days, cont
 
     def relationship(self, sid: str | None = None, now: datetime | None = None) -> str:
         """관계 단계. 저장된 단계보다 내려가지 않음. 지금 대화 말고 마지막 대화가 idle_days보다 오래됐으면 한 단계 내리고,
@@ -229,29 +248,24 @@ class SessionController:
                 since is None or datetime.fromisoformat(since) < datetime.fromisoformat(last)):
             new, since = STAGES[max(STAGES.index(stage) - 1, 0)], now.isoformat()
         else:
-            topics, days, fups = self._rel_counts(since)
+            topics, days, cont = self._rel_counts(since)
             met = topics >= c["familiar_topics"] and days >= c["familiar_days"]
-            cand = "trust" if met and fups >= c["trust_followups"] else "familiar" if met else "first"
+            cand = ("trust" if met and days >= c["trust_days"] and cont >= c["trust_continued"]
+                    else "familiar" if met else "first")
             new = max(stage, cand, key=STAGES.index)
         if (new, since) != (stage, p.get("stage_at")):
             self.db.set_profile(relationship_stage=new, stage_at=since)
         return new
 
     def relationship_text(self) -> str:
-        """설정 화면 표시용: 지금 단계와 다음 단계까지 남은 것."""
+        """기억 화면 표시용: 단계 이름만 (FR-REL-05, Model Spec §3-4). 남은 횟수·게이지는 보이지 않음 (관계를 게임화하지 않음)."""
         c, stage = self._rcfg(), self.relationship()
-        topics, days, fups = self._rel_counts(self.db.profile().get("stage_at"))
-        nxt = {"first": f"'익숙함'까지 대화 주제 {max(c['familiar_topics'] - topics, 0)}개, "
-                        f"사용한 날 {max(c['familiar_days'] - days, 0)}일 더",
-               "familiar": f"'신뢰'까지 사후 점검 {max(c['trust_followups'] - fups, 0)}건 더",
-               "trust": "가장 깊은 단계예요"}[stage]
-        return (f"지금 관계: **{STAGE_NAME[stage]}** · {nxt}. 단계가 오를수록 소절이가 이미 아는 것은 다시 묻지 않고 지난 결과를 근거로 말해요. "
+        return (f"지금 관계: **{STAGE_NAME[stage]}**. 이야기가 쌓일수록 소절이가 이미 아는 것은 다시 묻지 않고 지난 이야기에서 이어 가요. "
                 f"{c['idle_days']}일 동안 대화가 없으면 한 단계 내려가요.")
 
     def _plain(self, sid: str) -> bool:
         """관계 표현을 끄는 조건: 의존 수준 높음 또는 이 대화의 위기 이력 (Model Spec §9-2)."""
-        dep = self.db.con.execute("SELECT dependency_level FROM ANALYSIS ORDER BY id DESC LIMIT 1").fetchone()
-        return bool(dep and dep[0] == "high") or bool(self.db.con.execute(
+        return self._dep_level() == "high" or bool(self.db.con.execute(
             "SELECT 1 FROM CRISIS_EVENT WHERE session_id = ? LIMIT 1", (sid,)).fetchone())
 
     def mood(self, sid: str | None) -> str | None:
@@ -271,23 +285,110 @@ class SessionController:
         return {"confirm_goal": "think", "ask": "curious"}.get(kind or "", "listen")
 
     def greeting(self, now: datetime | None = None) -> dict | None:
-        """홈에서 먼저 말 걸기 (FR-CMP-07): 점검할 대화가 있을 때만, 하루 1회. 사후 점검이 꺼져 있거나
-        의존 높음이면 끔, 위기 이력이 있는 대화는 계기로 쓰지 않음 (Model Spec §9-2·9-3). 보여 준 날을 기록."""
+        """먼저 말 걸기 (FR-AUTO-01): 계기가 있을 때만 하루 1회 (의존 중간이면 이틀에 1회). 계기는 점검할 사후 점검,
+        없으면 최근 마무리된 대화의 이어 갈 이야기 (익숙함 이상). 설정 끄기·의존 높음이면 끔, 위기 이력 대화는 계기로
+        쓰지 않음 (FR-AUTO-02, Model Spec §3-3). 보여 준 날을 기록."""
         now = now or _utcnow()
-        today = now.astimezone(timezone(timedelta(hours=9))).date().isoformat()
-        if self.db.profile().get("greeted_on") == today:
+        kst = now.astimezone(timezone(timedelta(hours=9))).date()
+        p, dep = self.db.profile(), self._dep_level()
+        last = p.get("greeted_on")
+        if last == kst.isoformat() or (dep == "mid" and last == (kst - timedelta(days=1)).isoformat()):
             return None
-        dep = self.db.con.execute("SELECT dependency_level FROM ANALYSIS ORDER BY id DESC LIMIT 1").fetchone()
-        if dep and dep[0] == "high":
-            return None
-        due = [f for f in self.due_followups(now) if self.mood(f["session_id"])]
-        if not due:
+        if dep == "high" or p.get("proactive") == "off":
             return None
         stage = self.relationship(now=now)
-        topic = self.db.session(due[0]["session_id"])["title"] or "지난 고민"
-        self.db.set_profile(greeted_on=today)
-        return {"text": GREETING[stage].format(title=self.user_title(), topic=topic),
-                "mood": "curious" if stage == "first" else "glad"}
+        due = [f for f in self.due_followups(now) if self.mood(f["session_id"])]
+        if due:
+            topic = self.db.session(due[0]["session_id"])["title"] or "지난 고민"
+            text = GREETING[stage].format(title=self.user_title(), topic=topic)
+        else:
+            text = self._continue_text(stage, now)
+            if text is None:
+                return None
+        self.db.set_profile(greeted_on=kst.isoformat())
+        return {"text": text, "mood": "curious" if stage == "first" else "glad"}
+
+    def _continue_text(self, stage: str, now: datetime) -> str | None:
+        """지난 이야기 잇기 문구. 기억을 끄면, 처음 만남이면, 위기 이력 대화면, 금지 표현이 섞이면 None."""
+        if stage == "first" or not self.db.profile().get("memory_enabled", 1):
+            return None
+        r = self.db.con.execute(
+            "SELECT s.summary FROM SESSION s WHERE s.summary != '' AND s.closed_at >= ?"
+            " AND NOT EXISTS (SELECT 1 FROM CRISIS_EVENT c WHERE c.session_id = s.id)"
+            " ORDER BY s.started_at DESC LIMIT 1", ((now - timedelta(days=CONTINUE_DAYS)).isoformat(),)).fetchone()
+        if r is None:
+            return None
+        text = CONTINUE_GREETING.format(title=self.user_title(), summary=r[0].rstrip(". "))
+        return None if guard.check(text) else text
+
+    def opening(self, sid: str, now: datetime | None = None) -> TurnResult | None:
+        """새 대화를 열 때 소절이의 첫 메시지 (FR-AUTO-01, IA §3-2): 홈 카드가 아니라 대화창 안. 계기 없으면 None."""
+        g = self.greeting(now)
+        if g is None:
+            return None
+        self.db.add_turn(sid, "ai", "greet", g["text"])
+        return TurnResult(crisis=False, user_text="", ai_text=g["text"], mood=g["mood"],
+                          choices=self._chips(sid, [Choice(kind="continue", label="그 얘기 해 줄게"),
+                                                    Choice(kind="continue", label="다른 얘기 할래")]))
+
+    # --- 소절이 작업 노트 (FR-AUTO-03, Model Spec §3-3) ---
+    def _note_hidden(self, now: datetime) -> bool:
+        """의존 높음이거나 최근 30일 안에 위기 기록이 있으면 숨김 (FR-AUTO-03 끔 조건)."""
+        return self._dep_level() == "high" or bool(self.db.con.execute(
+            "SELECT 1 FROM CRISIS_EVENT WHERE created_at >= ? LIMIT 1", ((now - timedelta(days=30)).isoformat(),)).fetchone())
+
+    def work_note(self, now: datetime | None = None) -> dict | None:
+        """홈에 보일 오늘의 한 소절. 없거나 숨김이면 None."""
+        now = now or _utcnow()
+        if self._note_hidden(now):
+            return None
+        day = now.astimezone(timezone(timedelta(hours=9))).date().isoformat()
+        r = self.db.con.execute("SELECT title, line FROM WORK_NOTE WHERE day = ?", (day,)).fetchone()
+        return dict(r) if r else None
+
+    def make_work_note(self, now: datetime | None = None) -> bool:
+        """오늘 노트가 없으면 하나 만듦 (앱을 열 때 뒤에서). 금지 표현이 섞이면 버림. 사용자 정보는 넘기지 않음."""
+        now = now or _utcnow()
+        day = now.astimezone(timezone(timedelta(hours=9))).date().isoformat()
+        if self._note_hidden(now) or self.db.con.execute("SELECT 1 FROM WORK_NOTE WHERE day = ?", (day,)).fetchone():
+            return False
+        try:
+            out = llm_client.complete_json(system=llm_client.persona_prompt("work_note.md"),
+                                           messages=[{"role": "user", "content": f"오늘은 {day}입니다. 오늘의 한 소절을 적어 주세요."}],
+                                           schema=WorkNoteOut, model=self.turn_model)
+        except LLMError as e:  # 부가 기능: 실패하면 오늘은 노트 없이
+            log.warning("작업 노트 만들기 실패: %s", e)
+            return False
+        title, line = out.title.strip(), out.line.strip()
+        if not line or guard.check(title) or guard.check(line):
+            return False
+        with self.db.con:
+            self.db.con.execute("INSERT OR IGNORE INTO WORK_NOTE (day, title, line, created_at) VALUES (?, ?, ?, ?)",
+                                (day, title, line, now.isoformat()))
+        return True
+
+    def trace(self) -> dict:
+        """개발자 콘솔 알고리즘 추적 (FR-DEV-01·02): 관계·의존·기억 판정 근거. 원문 없이 수와 기준만."""
+        p, c = self.db.profile(), self._rcfg()
+        stage = self.relationship()
+        topics, days, cont = self._rel_counts(p.get("stage_at"))
+        q = lambda sql: self.db.con.execute(sql).fetchone()
+        return {
+            "stage": stage, "stage_at": p.get("stage_at"), "closed": topics, "days": days, "continued": cont,
+            "rel_rule": c, "dependency": self._dep_level(), "dependency_at": p.get("dependency_at"),
+            "signals": json.loads(p.get("dep_signals") or "{}"), "dep_rule": self.cfg["dependency"],
+            "facts": q("SELECT COUNT(*), COALESCE(SUM(sensitive), 0) FROM MEMORY_FACT"),
+            "summaries": q("SELECT COUNT(*) FROM SESSION WHERE summary != ''")[0],
+            "unclosed": q("SELECT COUNT(*) FROM SESSION WHERE closed_at IS NULL")[0],
+            "memory_on": bool(p.get("memory_enabled", 1)), "proactive": p.get("proactive") or "some",
+            "chips": self.db.con.execute("SELECT chip, COUNT(*) FROM TURN WHERE chip IS NOT NULL GROUP BY chip").fetchall(),
+        }
+
+    def _break_due(self, sid: str, now: datetime) -> bool:
+        """이 대화가 이어서 BREAK_SEC를 넘었는지 (첫 말 또는 마지막 휴식 안내부터)."""
+        rows = self.db.turns(sid)
+        marks = [t["created_at"] for t in rows if t["kind"] == "notice"] or [r["created_at"] for r in rows[:1]]
+        return bool(marks) and (now - datetime.fromisoformat(marks[-1])).total_seconds() >= BREAK_SEC
 
     def _relation_rule(self, sid: str) -> str:
         return PLAIN_RULE if self._plain(sid) else STAGE_RULE[self.relationship(sid)]
@@ -297,24 +398,103 @@ class SessionController:
         return {"max_facts": 30, "facts_in_prompt": 8, "topics_in_prompt": 3, "topic_min": 0.15, "sensitive_min": 0.15,
                 **self.cfg.get("memory", {})}
 
-    def _start_memory(self, sid: str, rows):
-        """사용자 사실 뽑기를 추천 생성과 나란히 시작. 기억이 꺼져 있거나 위기 이력이 있는 대화는 뽑지 않음."""
+    # --- 대화 마무리 처리 (FR-CONV-02~04, SDD §3-1) ---
+    def _dep_level(self) -> str:
+        """의존 수준 (FR-SAFE-06). 마무리 처리가 사용자 상태에 저장한 값. 아직 없으면 옛 추천 분석 기록(이전 DB, 평가 도구)."""
+        lv = self.db.profile().get("dependency_level")
+        if lv:
+            return lv
+        r = self.db.con.execute("SELECT dependency_level FROM ANALYSIS ORDER BY id DESC LIMIT 1").fetchone()
+        return (r[0] if r else None) or "low"
+
+    def _close_start(self, sid: str, now: datetime):
+        """마무리 처리 1단계: 낱말 신호·대화 시간을 저장하고 모델 호출을 시작. 처리할 것이 없으면 None.
+        위기 이력 대화는 모델을 부르지 않음 (위기 내용을 기억·요약에 넣지 않음, FR-CONV-04)."""
+        s = self.db.session(sid)
+        if s is None or s["closed_at"]:
+            return None
+        rows = self.db.turns(sid)
         said = [t["text"] for t in rows if t["speaker"] == "user" and t["text"] != "(사진)"]
-        if not said or not self.db.profile().get("memory_enabled", 1) or self.db.con.execute(
-                "SELECT 1 FROM CRISIS_EVENT WHERE session_id = ? LIMIT 1", (sid,)).fetchone():
+        stamps = [datetime.fromisoformat(t["created_at"]) for t in rows if t["created_at"]]
+        active = int((max(stamps) - min(stamps)).total_seconds()) if stamps else 0
+        text = "\n".join(said)
+        with self.db.con:
+            self.db.con.execute("UPDATE SESSION SET reliance = ?, delegate = ?, active_sec = ? WHERE id = ?",
+                                (int(bool(_RELIANCE.search(text))), len(_DELEGATE.findall(text)), active, sid))
+        crisis_hist = s["status"] == "CRISIS" or self.db.con.execute(
+            "SELECT 1 FROM CRISIS_EVENT WHERE session_id = ? LIMIT 1", (sid,)).fetchone()
+        if not said or crisis_hist:
+            self._close_finish(sid, None, now)
             return None
         known = [r[0] for r in self.db.con.execute("SELECT text FROM MEMORY_FACT ORDER BY id")]
-        return self._pool.submit(memory.extract, said, known, self.turn_model)
+        past = [r[0] for r in self.db.con.execute(
+            "SELECT summary FROM SESSION WHERE id != ? AND summary != '' ORDER BY started_at DESC LIMIT 5", (sid,))]
+        return self._pool.submit(memory.extract, said, known, self.turn_model, past)
 
-    def _save_memory(self, sid: str, fut) -> None:
-        """뽑은 사실 저장 (DB 쓰기는 이 스레드에서). 실패해도 결과 화면은 그대로 보여 줌."""
-        if fut is None:
-            return
-        try:
-            facts = fut.result().facts
-        except Exception as e:  # 기억은 부가 기능이라 LLM·검증 오류 모두 기록만 하고 넘어감
-            log.warning("사용자 사실 뽑기 실패: %s", e)
-            return
+    def _close_finish(self, sid: str, fut, now: datetime) -> bool:
+        """마무리 처리 2단계 (DB 쓰기는 이 스레드에서): 사실·요약·이어짐 저장, 의존 수준 다시 계산.
+        모델이 실패하면 closed_at을 비워 두어 다음 접속 때 다시 시도 (FR-CONV-03). 의존 수준은 낱말 신호로라도 갱신."""
+        out = None
+        if fut is not None:
+            try:
+                out = fut.result()
+            except Exception as e:  # LLM·검증 오류: 대화 기록은 남기고 다음에 다시
+                log.warning("대화 마무리 처리 실패, 다음 접속 때 다시 시도: %s", e)
+                self._update_dependency(now)
+                return False
+        remember = bool(self.db.profile().get("memory_enabled", 1))
+        with self.db.con:
+            if out is not None:  # 기억을 끈 사용자도 의존 신호(횟수)는 셈 (안전). 요약·사실은 저장하지 않음
+                self.db.con.execute(
+                    "UPDATE SESSION SET summary = ?, worry_topic = ?, continued = ?, reliance = MAX(reliance, ?) WHERE id = ?",
+                    (guard.sanitize(masking.mask(out.summary.strip())) if remember else "",
+                     (out.worry_topic or "").strip() or None, int(out.continued and remember), int(out.reliance), sid))
+            self.db.con.execute("UPDATE SESSION SET closed_at = ? WHERE id = ?", (now.isoformat(), sid))
+        if out is not None and remember:
+            self._save_facts(sid, out.facts)
+        self._update_dependency(now)
+        return True
+
+    def close(self, sid: str, now: datetime | None = None) -> bool:
+        """대화 마무리 처리 (FR-CONV-02): 종료, 새 대화, 30분 무응답 뒤 다음 접속, 분석 전에 부름. 이미 했으면 아무것도 안 함.
+        화면 이벤트가 작업 스레드에서 겹쳐 불러도 같은 대화를 두 번 처리하지 않게 잠금."""
+        now = now or _utcnow()
+        with self._closing:
+            fut = self._close_start(sid, now)
+            if fut is not None:
+                return self._close_finish(sid, fut, now)
+            s = self.db.session(sid)
+            return bool(s and s["closed_at"])
+
+    def close_stale(self, keep: str | None = None, now: datetime | None = None, idle_min: int | None = None) -> int:
+        """마지막 말 뒤 idle_min(기본 closing.idle_min)이 지났는데 마무리 처리가 안 된 대화를 처리 (실패했던 것 다시 시도 포함).
+        keep: 지금 보고 있는 대화는 빼고. 처리한 수."""
+        now = now or _utcnow()
+        idle = self.cfg.get("closing", {}).get("idle_min", 30) if idle_min is None else idle_min
+        cut = (now - timedelta(minutes=idle)).isoformat()
+        sids = [r[0] for r in self.db.con.execute(
+            "SELECT id FROM SESSION WHERE closed_at IS NULL AND id != ? AND last_active_at <= ?", (keep or "", cut))]
+        return sum(self.close(s, now) for s in sids)
+
+    def _update_dependency(self, now: datetime) -> str:
+        """최근 7일 신호로 의존 수준을 다시 계산해 사용자 상태에 저장 (Model Spec §3-2). 신호는 횟수만."""
+        d = self.cfg["dependency"]
+        since = (now - timedelta(days=7)).isoformat()
+        rows = self.db.con.execute(
+            "SELECT reliance, delegate, worry_topic, active_sec, date(started_at, '+9 hours') AS day FROM SESSION"
+            " WHERE started_at >= ?", (since,)).fetchall()
+        topics = [r["worry_topic"] for r in rows if r["worry_topic"]]
+        per_day: dict[str, int] = {}
+        for r in rows:
+            per_day[r["day"]] = per_day.get(r["day"], 0) + (r["active_sec"] or 0)
+        sig = {"reliance_7d": sum(r["reliance"] or 0 for r in rows), "delegate_7d": sum(r["delegate"] or 0 for r in rows),
+               "same_worry_7d": max((sum(memory.relevance(a, b) >= 0.5 for b in topics) for a in topics), default=0),
+               "long_days_7d": sum(v > d.get("long_day_sec", 10800) for v in per_day.values())}
+        lv = dependency.level(sig, self.cfg)
+        self.db.set_profile(dependency_level=lv, dependency_at=now.isoformat(), dep_signals=json.dumps(sig))
+        return lv
+
+    def _save_facts(self, sid: str, facts) -> None:
         known = [r[0] for r in self.db.con.execute("SELECT text FROM MEMORY_FACT")]
         new = []
         for f in facts:
@@ -344,6 +524,13 @@ class SessionController:
         scored = sorted(((memory.relevance(query, f"{r['title']} {r['goal']} {r['issue']} {r['summary']}"), i, r)
                          for i, r in enumerate(rows)), key=lambda x: (-x[0], x[1]))
         topics = [r for sc, _, r in scored if sc >= c["topic_min"]][:c["topics_in_prompt"]]
+        talks = self.db.con.execute(  # 추천 분석 없이 끝난 대화의 한 줄 요약 (FR-CONV-02)
+            "SELECT s.summary FROM SESSION s WHERE s.id != ? AND s.summary != ''"
+            " AND NOT EXISTS (SELECT 1 FROM ANALYSIS a WHERE a.session_id = s.id) ORDER BY s.started_at DESC LIMIT 30",
+            (sid,)).fetchall()
+        talks = [r[0] for r in talks if memory.relevance(query, r[0]) >= c["topic_min"]][:c["topics_in_prompt"]]
+        if talks:
+            out.append("지난 이야기 (지금 이야기와 이어지는 것만 골랐습니다):\n" + "\n".join(f"- {s}" for s in talks))
         if topics:
             out.append("지난 대화 (지금 이야기와 이어지는 것만 골랐습니다):\n" + "\n".join(
                 f"- {r['title']}: 쟁점 '{r['issue']}', 목표 '{r['goal']}', 1순위 추천 '{r['action'] or '-'}'"
@@ -376,8 +563,7 @@ class SessionController:
         if any(t["speaker"] == "ai" for t in self.db.turns(sid)) or self.db.con.execute(
                 "SELECT 1 FROM CRISIS_EVENT WHERE session_id = ? LIMIT 1", (sid,)).fetchone():
             return None
-        dep = self.db.con.execute("SELECT dependency_level FROM ANALYSIS ORDER BY id DESC LIMIT 1").fetchone()
-        if dep and dep[0] == "high":
+        if self._dep_level() == "high":
             return None
         r = self.db.con.execute(
             "SELECT f.analysis_id, f.rank, a.title, o.action FROM OPTION_FEEDBACK f"
@@ -395,6 +581,8 @@ class SessionController:
         """기억 화면 (FR-CMP-03): (표시 문구, 키) 목록. 키 f:사실 id, a:분석 id, p:분석 id:순위."""
         out = [(f"[사실] {r['text']}", f"f:{r['id']}")
                for r in self.db.con.execute("SELECT id, text FROM MEMORY_FACT ORDER BY id DESC")]
+        out += [(f"[지난 이야기] {r['summary']}", f"s:{r['id']}") for r in self.db.con.execute(
+            "SELECT id, summary FROM SESSION WHERE summary != '' ORDER BY started_at DESC")]
         out += [(f"[지난 대화] {r['title']} · 목표 {r['goal']}", f"a:{r['id']}") for r in self.db.con.execute(
             "SELECT a.id, a.title, a.goal FROM ANALYSIS a WHERE a.forgotten = 0"
             " AND a.round = (SELECT MAX(round) FROM ANALYSIS b WHERE b.session_id = a.session_id) ORDER BY a.id DESC")]
@@ -414,6 +602,8 @@ class SessionController:
                     self.db.con.execute("DELETE FROM MEMORY_FACT WHERE id = ?", (int(ids[0]),))
                 elif kind == "a":
                     self.db.con.execute("UPDATE ANALYSIS SET forgotten = 1 WHERE id = ?", (int(ids[0]),))
+                elif kind == "s":
+                    self.db.con.execute("UPDATE SESSION SET summary = '' WHERE id = ?", (ids[0],))
                 elif kind == "p":
                     self.db.con.execute("UPDATE OPTION_FEEDBACK SET asked_at = ? WHERE analysis_id = ? AND rank = ?",
                                         (t, int(ids[0]), int(ids[1])))
@@ -498,6 +688,9 @@ class SessionController:
                 return self._crisis(sid, idx, g, masked)
         else:
             idx = self.db.add_turn(sid, "user", kind, masked, media_path)
+            if chip:  # 칩 종류만 기록 (원문은 이미 TURN에 있음), 개발자 콘솔 집계용
+                with self.db.con:
+                    self.db.con.execute("UPDATE TURN SET chip = ? WHERE session_id = ? AND idx = ?", (chip, sid, idx))
             # 위기 판정과 응답 생성을 병렬 실행, 판정 전에는 응답을 내보내지 않음 (SA §4-1)
             gate_f = self._pool.submit(crisis.gate, masked, ctx, self.crisis_model)
             reply_f = self._pool.submit(structurer.reply, *args)
@@ -520,21 +713,47 @@ class SessionController:
         if out.kind == "confirm_goal" and self._goal_confirms(sid) >= MAX_GOAL_CONFIRMS:
             # 프롬프트를 어겨도 목표 확인을 더 하지 않음: 반응만 남기고 버튼은 그대로 (치아 대화에서 7번 넘게 반복된 문제)
             out.kind = "backchannel"
-            reply = reply or "결과가 궁금하시면 아래 \"이제 뭐할까요?\"를 눌러 주세요."
+            reply = reply or f"선택지가 궁금하시면 아래 \"{GOAL_BTN}\"를 눌러 주세요."
         if out.kind == "confirm_goal" and out.goal:
             # 직전 말에 대한 반응을 먼저, 목표 되짚기를 마지막 말풍선으로 (분석 버튼 바로 위에 목표가 보이게)
             if reply:
                 self.db.add_turn(sid, "ai", "text", reply)
             reply = MSG_11.format(title=self.user_title(), goal=out.goal.strip().rstrip("."))
-        # 목표 확인 질문은 kind로 남겨, 대화를 다시 열 때 "이제 뭐할까요?" 버튼을 되살림
+        # 목표 확인 질문은 kind로 남겨, 대화를 다시 열 때 선택지 보기 버튼을 되살림
         self.db.add_turn(sid, "ai", "confirm_goal" if out.kind == "confirm_goal" else "text", reply)
+        chips = self._chips(sid, out.choices)
+        if self._break_due(sid, _utcnow()):  # 3시간: AI임을 다시 알리고 쉬기 칩을 맨 앞에 (FR-SAFE-04)
+            self.db.add_turn(sid, "ai", "notice", BREAK_MSG.format(title=self.user_title()))
+            chips = [Choice(kind="rest", label=BREAK_CHIP)] + [c for c in chips if c.kind != "rest"][:MAX_CHOICES - 1]
         return TurnResult(crisis=False, medical=medical, user_text=masked, ai_text=reply, reply_kind=out.kind,
                           goal=out.goal, offer_tone=self._offer_tone(sid), mood=self._mood(sid, out.kind, g, medical, first),
-                          choices=self._chips(sid, out.choices))
+                          choices=chips)
 
     def handle_text(self, session_id: str, text: str, chip: str | None = None) -> TurnResult:
         """chip: 사용자가 누른 선택지 칩의 kind (글을 직접 썼으면 None). 칩 말도 위기 감지를 똑같이 거침."""
+        if chip == "continue":
+            self._note_pick(session_id, text)
         return self._turn(session_id, text, "text", chip=chip)
+
+    def sort_reply(self, sid: str) -> TurnResult | None:
+        """고민 정리 결과를 대화 안 말과 칩으로 (결과 화면 대신, IA §3). end()가 DONE을 낸 뒤 부름.
+        의존 높음이면 판단을 말하지 않고 사용자 생각부터 물음 (FR-GRD-06)."""
+        out = self.output(sid)
+        if out is None or not out.options:
+            return None
+        opts = out.options[:MAX_CHOICES - 1]
+        fmt = dict(n=len(opts), title=self.user_title(), top=opts[0].action, reason=opts[0].reason.strip())
+        text = guard.sanitize((SORT_DONE_PLAIN if self._dep_level() == "high" else SORT_DONE).format(**fmt))
+        self.db.add_turn(sid, "ai", "text", text)
+        chips = self._chips(sid, [Choice(kind="continue", label=o.action) for o in opts])
+        return TurnResult(crisis=False, user_text="", ai_text=text, reply_kind="backchannel", choices=chips)
+
+    def _note_pick(self, sid: str, text: str) -> None:
+        """정리한 선택지 칩을 누르면 '해 보기로 한 선택지'로 기록 (다음 대화에서 한 번 가볍게 물음, FR-AUX-03)."""
+        a, opts = self.db.last_analysis(sid)
+        hit = next((o for o in opts if o["action"].strip() == text.strip()), None)
+        if a is not None and hit is not None:
+            self.db.set_feedback(a["id"], hit["rank"], vote="up")
 
     def transcribe(self, session_id: str, audio: tuple[int, np.ndarray]) -> tuple[str, str | None]:
         """녹음 → (글, 안내 문구). 바로 보내지 않고 입력란에 넣어 사용자가 고친 뒤 보냄 (MVP v0.4.0)."""
@@ -600,7 +819,7 @@ class SessionController:
             self.db.add_crisis_event(sid, rows[-1]["idx"], g.source, g.rule_ids, g.kind)
             self.db.set_status(sid, "CRISIS", "high")
             return SessionResult(session_id=sid, status="CRISIS")
-        mem_f = self._start_memory(sid, rows)
+        close_f = self._close_start(sid, now)  # 마무리 처리 모델 호출을 분석과 나란히 (SDD §3-1)
         try:
             progress("대화 정리 (사실·감정·쟁점·목표)")
             st = structurer.analyze(turns, self.model)
@@ -614,6 +833,8 @@ class SessionController:
                 lambda o: [s for x in o.options for s in (x.action, x.mindset, x.reason)] + [o.uncertainty])
         except LLMError as e:
             log.warning("세션 분석 실패: %s", e)
+            if close_f is not None:
+                self._close_finish(sid, close_f, now)
             self.db.set_status(sid, "FAILED")
             return SessionResult(session_id=sid, status="FAILED")
         mk = self.cfg["mindset"]
@@ -623,10 +844,11 @@ class SessionController:
                               long_term_weight=mk.get("long_term_weight", 1.0), axis_mult=self.axis_mult())
         for o in ranked:
             o.action, o.mindset, o.reason = (guard.sanitize(o.action), guard.sanitize(o.mindset), guard.sanitize(o.reason))
-        dep = self._dependency(st.issue_key, now)
+        if close_f is not None:
+            self._close_finish(sid, close_f, now)
+        dep = self._dep_level()
         st.summary = guard.sanitize(st.summary)
         self.db.save_analysis(sid, st, ranked, guard.sanitize(opts.uncertainty), dep, level, prompt_version())
-        self._save_memory(sid, mem_f)
         self.db.add_turn(sid, "ai", "report", MSG_REPORT)  # 대화창 북마크 (n번째 = n회차)
         has_fup = self.db.con.execute("SELECT COUNT(*) FROM FOLLOWUP WHERE session_id = ?", (sid,)).fetchone()[0]
         if prof["followup_enabled"] and not has_fup:
@@ -656,16 +878,6 @@ class SessionController:
             " LEFT JOIN OPTION o ON o.analysis_id = a.id AND o.rank = f.executed_rank"
             " WHERE f.status = 'done' ORDER BY f.done_at DESC LIMIT 5").fetchall()
         return [f"{r['action'] or '실행 안 함'} → 후회 정도 {r['regret_level']}/5" for r in rows]
-
-    def _dependency(self, issue_key: str, now: datetime) -> str:
-        since = (now - timedelta(days=7)).isoformat()
-        s7 = self.db.con.execute("SELECT COUNT(*) FROM SESSION WHERE started_at >= ?", (since,)).fetchone()[0]
-        same = self.db.con.execute(
-            "SELECT COUNT(DISTINCT a.session_id) FROM ANALYSIS a JOIN SESSION s ON s.id = a.session_id"
-            " WHERE a.issue_key = ? AND s.started_at >= ?", (issue_key, since)).fetchone()[0] + 1
-        done, executed = self.db.con.execute(
-            "SELECT COUNT(*), COUNT(executed_rank) FROM FOLLOWUP WHERE status = 'done'").fetchone()
-        return dependency.level(s7, same, executed, done, self.cfg)
 
     def output(self, sid: str, rnd: int | None = None) -> AnalysisOutput | None:
         """저장된 회차(기본: 마지막)를 PRD §9-4 구조로 조립 (SDD §5-3)."""
@@ -733,6 +945,8 @@ class SessionController:
             if not 1 <= len(t) <= 10:
                 raise ValueError("호칭은 1~10자")
             kw["user_title"] = t
+        if "proactive" in kw and kw["proactive"] not in PROACTIVE:
+            raise ValueError("먼저 꺼내기는 끄기·가끔·자주 중 하나")
         if "tone" in kw and kw["tone"] not in TONES:
             raise ValueError("말투는 순한 맛·기본·직설 중 하나")
         if "retention_days" in kw and kw["retention_days"] not in (0, 30, 90, 365):

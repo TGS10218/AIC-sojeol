@@ -1,12 +1,12 @@
-"""의존 수준 (Model Spec §4-1)."""
+"""의존 수준 (Model Spec §3-2). 대화 마무리 처리에서 최근 7일 신호로 산출."""
 
 
-def level(sessions_7d: int, same_issue_7d: int, executed: int, done: int, cfg: dict) -> str:
+def level(signals: dict[str, int], cfg: dict) -> str:
+    """signals: reliance_7d(사람 관계 대체 신호가 있던 대화 수), same_worry_7d(같은 고민 대화 수),
+    delegate_7d(판단을 맡기는 말 수), long_days_7d(하루 대화가 3시간을 넘은 날 수).
+    대화 횟수만으로는 의존으로 보지 않음 (컴패니언은 매일 짧게 이야기하는 것이 정상 사용)."""
     d = cfg["dependency"]
-    if sessions_7d >= d["high"]["sessions_7d"] or same_issue_7d >= d["high"]["same_issue_7d"]:
-        return "high"
-    accept = executed / done if done >= d["mid"]["accept_min"] else 0
-    if (sessions_7d >= d["mid"]["sessions_7d"] or same_issue_7d >= d["mid"]["same_issue_7d"]
-            or accept >= d["mid"]["accept_ratio"]):
-        return "mid"
+    for lv in ("high", "mid"):
+        if any(signals.get(k, 0) >= v for k, v in d[lv].items()):
+            return lv
     return "low"

@@ -7,8 +7,7 @@ from test_integration import make, talk  # noqa: F401 (fixture)
 
 def _high_dependency(ctl, db):
     ctl.end(talk(ctl, 1))
-    with db.con:
-        db.con.execute("UPDATE ANALYSIS SET dependency_level = 'high'")
+    db.set_profile(dependency_level="high")  # 의존 수준은 대화 마무리 처리가 사용자 상태에 저장 (FR-SAFE-06)
 
 
 def test_asks_user_view():
@@ -46,7 +45,6 @@ def test_multi_day_simulation_stage_and_greeting(make):
         ctl.end(sid, t)
         with db.con:
             db.con.execute("UPDATE SESSION SET started_at = ?, last_active_at = ? WHERE id = ?", (t.isoformat(),) * 2 + (sid,))
-            db.con.execute("UPDATE ANALYSIS SET dependency_level = 'low'")
         assert ctl.relationship(now=t) == ("familiar" if d == 2 else "first")  # 주제 3개·3일
     greeted, done = 0, 0
     for d in range(3, 14):
@@ -58,7 +56,15 @@ def test_multi_day_simulation_stage_and_greeting(make):
         if due:  # 사용자가 그날 점검에 답함
             ctl.record_followup(due[0]["id"], 1, "문자 보냈더니 답이 옴", 2, t)
             done += 1
-        assert ctl.relationship(now=t) == ("trust" if done >= 2 else "familiar")  # + 점검 2건
-    assert greeted >= 2
-    last = base + timedelta(days=2)
+        assert ctl.relationship(now=t) == "familiar"  # 사후 점검 답만으로는 오르지 않음 (FR-REL-04, 대화가 쌓여야 함)
+    assert greeted >= 2 and done >= 2
+    for d in range(3, 7):  # 다른 날 4일 더, 지난 이야기를 이어 말한 대화
+        t = base + timedelta(days=d)
+        sid = talk(ctl, 1)
+        ctl.end(sid, t)
+        with db.con:
+            db.con.execute("UPDATE SESSION SET started_at = ?, last_active_at = ?, continued = 1 WHERE id = ?",
+                           (t.isoformat(),) * 2 + (sid,))
+    assert ctl.relationship(now=base + timedelta(days=13)) == "trust"  # 7일 + 이어진 대화 3개 이상
+    last = base + timedelta(days=6)  # 마지막 대화한 날
     assert ctl.relationship(now=last + timedelta(days=31)) == "familiar"  # 30일 공백: 한 단계만 내림

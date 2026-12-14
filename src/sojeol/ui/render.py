@@ -356,13 +356,6 @@ def face_html(mood: str | None, name: str) -> str:
     return f'<div class="face">{_face_svg(mood, name)}<span>{e(name)} · {MOOD_LABEL[mood]}</span></div>'
 
 
-def greet_html(g: dict | None, name: str) -> str:
-    """홈 먼저 말 걸기 말풍선 (FR-CMP-07)."""
-    if not g:
-        return ""
-    return f'<div class="greet">{_face_svg(g["mood"], name)}<div class="bub"><b>{e(name)}</b><br>{e(g["text"])}</div></div>'
-
-
 def busy_html(step: str, sec: int) -> str:
     """세션 분석 진행 표시. 몇 초마다 다시 그려 멈춘 게 아님을 보여 줌."""
     n = BUSY_STEPS.index(step) + 1 if step in BUSY_STEPS else 0

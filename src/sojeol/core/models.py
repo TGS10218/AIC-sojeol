@@ -32,7 +32,18 @@ class MemoryFact(BaseModel):
 
 
 class MemoryOut(BaseModel):
+    # 대화 마무리 처리 (FR-CONV-02, SDD §3-1)의 모델 출력. 사실 뽑기와 요약·이어짐·의존 신호를 한 번에
     facts: list[MemoryFact] = Field(max_length=5)  # 이미 아는 사실과 겹치지 않는 새 사실만
+    summary: str = Field("", max_length=80)  # 이 대화를 한 줄로 (다음 대화의 "지난 대화" 기억, 관계 집계)
+    worry_topic: str | None = Field(None, max_length=20)  # 결정해야 하는 고민이 있었으면 그 주제 낱말 (같은 고민 반복 신호)
+    continued: bool = False  # 지난 대화의 이야기를 사용자가 이어 말했으면 true (관계 단계 "이어진 대화")
+    reliance: bool = False  # 사람 대신 소절이에게만 기대려는 말이 있었으면 true (Model Spec §3-2 사람 관계 대체 신호)
+
+
+class WorkNoteOut(BaseModel):
+    # 소절이 작업 노트 (FR-AUTO-03): 오늘 만든 노래 한 소절. 홈에 놓아 두기만 함 (알림 없음)
+    title: str = Field(max_length=20)
+    line: str = Field(max_length=60)
 
 
 class Choice(BaseModel):
@@ -201,7 +212,7 @@ MSG_01 = "참고용 정보이며 오류가 있을 수 있고, 전문가 상담�
 MSG_02 = "본 서비스를 통해 제공되는 정보나 결과는 참고용이며, 전문가의 상담을 대체하지 못하고 오류가 있을 수 있음을 유의해 주시기 바랍니다."
 MSG_05 = "지금 많이 힘드셨겠어요. 혼자 견디지 않으셔도 돼요. 화면의 번호로 바로 이야기하실 수 있어요."
 MSG_09 = "연결이 끊겼어요. 대화 내용은 저장해 뒀어요."
-MSG_REPORT = "이제 한 번 추천드리는 마인드셋 순위를 매겨볼게요!"  # 분석할 때 대화창에 남김, 북마크 기준
+MSG_REPORT = "지금까지 이야기를 선택지로 정리해 볼게요."  # 정리할 때 대화창에 남김 (고민 정리 갈래가 여기서 끝남)
 MSG_09_AUTH = "AI 연결 설정이 안 돼 있어요. 터미널에서 ant auth login을 하거나 ANTHROPIC_API_KEY를 설정한 뒤 앱을 다시 실행해 주세요. 대화 내용은 저장해 뒀어요."
 MSG_03 = "진단이 아닌 추이 참고용"
 MSG_04 = "요즘 힘든 날이 이어지고 있어요. 전문 상담을 받아 보는 것도 방법이에요."

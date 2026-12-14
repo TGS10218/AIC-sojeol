@@ -5,6 +5,7 @@ from sojeol.core.session import SessionController
 from sojeol.llm import client as llm
 from sojeol.store.db import DB
 from sojeol.ui import devconsole, widgets
+from test_integration import make  # noqa: F401 (fixture)
 
 
 def test_topics_more_button_counts():
@@ -52,6 +53,18 @@ def test_dev_overview_and_safe_tail():
     html = devconsole.overview(ctl, config.load(), "0.5.0")
     assert "시스템 상태" in html and "프롬프트 버전" in html and "ANTHROPIC_API_KEY 환경 변수" in html
     assert devconsole.tail("../config.yaml") == ""  # 목록 밖 경로는 읽지 않음
+    assert "알고리즘 추적" in html and "칩 사용" in html
+
+
+def test_trace_counts_chips_without_text(make):
+    ctl, db, _ = make()
+    sid = ctl.start()
+    ctl.handle_text(sid, "오늘은 여기까지", chip="rest")
+    ctl.handle_text(sid, "그냥 쓴 말")
+    tr = ctl.trace()
+    assert [tuple(r) for r in tr["chips"]] == [("rest", 1)] and tr["dependency"] == "low" and tr["unclosed"] == 1
+    html = devconsole.overview(ctl, config.load(), "0.18.0")
+    assert "오늘은 여기까지" not in html and "그냥 쓴 말" not in html  # 원문 없음
 
 
 # --- MVP v0.6.0 ---

@@ -17,24 +17,35 @@ def _topics(ctl, db, days):
             db.con.execute("UPDATE SESSION SET started_at = ?, last_active_at = ? WHERE id = ?", (t, t, sid))
 
 
-def _done_followups(db, n):
-    sids = [r[0] for r in db.con.execute("SELECT id FROM SESSION LIMIT ?", (n,))]
+def _continued(db, n):
+    """마무리된 대화 n개를 '지난 대화와 이어진 대화'로 표시 (마무리 처리 모델 출력 continued)."""
     with db.con:
-        for s in sids:
-            db.con.execute("INSERT INTO FOLLOWUP (session_id, scheduled_at, status, done_at, regret_level)"
-                           " VALUES (?, ?, 'done', ?, 2)", (s, NOW.isoformat(), datetime.now(timezone.utc).isoformat()))
+        db.con.execute("UPDATE SESSION SET continued = 1 WHERE id IN (SELECT id FROM SESSION LIMIT ?)", (n,))
 
 
-def test_stage_climbs_by_topics_days_and_followups(make):
+def test_stage_climbs_by_closed_talks_days_and_continued(make):
+    """FR-REL-04 (Model Spec §3-1): 추천·사후 점검 없이 대화만으로 단계가 오름."""
     ctl, db, _ = make()
     assert ctl.relationship() == "first"
     _topics(ctl, db, [2, 2, 1])
-    assert ctl.relationship() == "first"  # 주제 3개지만 사용한 날 2일
+    assert ctl.relationship() == "first"  # 대화 3개지만 대화한 날 2일
     _topics(ctl, db, [0])
     assert ctl.relationship() == "familiar"
-    _done_followups(db, 2)
+    _continued(db, 3)
+    assert ctl.relationship() == "familiar"  # 이어진 대화 3개지만 대화한 날 3일 (신뢰는 7일)
+    _topics(ctl, db, [6, 5, 4, 3])
     assert ctl.relationship() == "trust"
     assert db.profile()["relationship_stage"] == "trust"  # 저장 (FR-CMP-04)
+
+
+def test_unclosed_or_empty_talks_do_not_count(make):
+    ctl, db, _ = make()
+    for _ in range(3):
+        talk(ctl, 1)  # 마무리 처리 전
+    ctl.start()  # 사용자 말 없는 빈 대화
+    with db.con:
+        db.con.execute("UPDATE SESSION SET started_at = date('now', '-' || (rowid % 4) || ' days')")
+    assert ctl.relationship() == "first"
 
 
 def test_stage_drops_one_after_idle_and_reclimbs_only_with_new_talks(make):
@@ -44,7 +55,7 @@ def test_stage_drops_one_after_idle_and_reclimbs_only_with_new_talks(make):
     sid = ctl.start()
     assert ctl.relationship(sid) == "familiar"  # 43일 쉼 → 한 단계만
     assert ctl.relationship(sid) == "familiar"  # 같은 공백으로 두 번 내리지 않음
-    _done_followups(db, 2)  # 예전 대화 기록으로는 다시 오르지 않음
+    _continued(db, 3)  # 예전 대화 기록으로는 다시 오르지 않음
     assert ctl.relationship(sid) == "familiar"
 
 
@@ -56,7 +67,7 @@ def test_stage_rule_changes_reply_and_reco_prompts(make):
     assert "다시 묻지 않고 거기서부터" in ctl._reply_extra(sid, "안녕하세요")
     assert ctl._reco_relation(sid) == ""
     db.set_profile(relationship_stage="trust")
-    assert "사후 점검 결과" in ctl._reply_extra(sid, "안녕하세요") and "실행해 본 기록" in ctl._reco_relation(sid)
+    assert "기억한 지난 일" in ctl._reply_extra(sid, "안녕하세요") and "실행해 본 기록" in ctl._reco_relation(sid)
 
 
 def test_high_dependency_or_crisis_turns_off_relationship_expression(make):

@@ -68,6 +68,10 @@ CREATE TABLE IF NOT EXISTS MEMORY_FACT (
   session_id TEXT NOT NULL REFERENCES SESSION(id) ON DELETE CASCADE,
   text TEXT NOT NULL, sensitive INTEGER DEFAULT 0, created_at TEXT
 );
+CREATE TABLE IF NOT EXISTS WORK_NOTE (
+  day TEXT PRIMARY KEY,  -- KST 날짜, 하루 1개 (FR-AUTO-03)
+  title TEXT, line TEXT, created_at TEXT
+);
 CREATE INDEX IF NOT EXISTS ix_session_active ON SESSION(last_active_at);
 CREATE INDEX IF NOT EXISTS ix_analysis_round ON ANALYSIS(session_id, round);
 CREATE INDEX IF NOT EXISTS ix_analysis_issue ON ANALYSIS(issue_key);
@@ -94,7 +98,7 @@ class DB:
     def _migrate(self) -> None:
         """MVP v0.3.0에서 추가한 열. 기존 DB에도 붙여 줌."""
         cols = {t: {r[1] for r in self.con.execute(f"PRAGMA table_info({t})")}
-                for t in ("SESSION", "USER_PROFILE", "ANALYSIS", "CRISIS_EVENT", "OPTION_FEEDBACK")}
+                for t in ("SESSION", "USER_PROFILE", "ANALYSIS", "CRISIS_EVENT", "OPTION_FEEDBACK", "TURN")}
         adds = [("SESSION", "opened_at", "TEXT"), ("SESSION", "title_custom", "INTEGER DEFAULT 0"),
                 ("USER_PROFILE", "custom_values_json", "TEXT DEFAULT '[]'"),
                 ("USER_PROFILE", "user_title", "TEXT DEFAULT '사용자님'"),  # v0.6.0: 소절이가 사용자를 부르는 호칭
@@ -112,7 +116,16 @@ class DB:
                 ("OPTION_FEEDBACK", "asked_at", "TEXT"),
                 # v0.13.0 관계 단계(처음 만남·익숙함·신뢰)와 마지막으로 내린 시각 (FR-CMP-04)
                 ("USER_PROFILE", "relationship_stage", "TEXT DEFAULT 'first'"), ("USER_PROFILE", "stage_at", "TEXT"),
-                ("USER_PROFILE", "greeted_on", "TEXT")]
+                ("USER_PROFILE", "greeted_on", "TEXT"),
+                # v0.18.0 대화 마무리 처리 (FR-CONV-02, SDD §6): 처리 시각, 한 줄 요약, 고민 주제, 이어짐, 의존 신호, 실제 대화 시간
+                ("SESSION", "closed_at", "TEXT"), ("SESSION", "summary", "TEXT DEFAULT ''"), ("SESSION", "worry_topic", "TEXT"),
+                ("SESSION", "continued", "INTEGER DEFAULT 0"), ("SESSION", "reliance", "INTEGER DEFAULT 0"),
+                ("SESSION", "delegate", "INTEGER DEFAULT 0"), ("SESSION", "active_sec", "INTEGER DEFAULT 0"),
+                # 의존 수준을 추천 분석(ANALYSIS)이 아니라 사용자 상태로 (FR-SAFE-06). 신호는 횟수만, 원문 없음
+                ("USER_PROFILE", "dependency_level", "TEXT"), ("USER_PROFILE", "dependency_at", "TEXT"),
+                ("USER_PROFILE", "dep_signals", "TEXT DEFAULT '{}'"),
+                ("USER_PROFILE", "proactive", "TEXT DEFAULT 'some'"),
+                ("TURN", "chip", "TEXT")]  # 사용자가 누른 칩 종류 (개발자 콘솔 칩 사용 집계, FR-DEV-02)  # 먼저 꺼내기 빈도 (FR-AUTO-05)
         with self.con:
             for t, c, typ in adds:
                 if c not in cols[t]:
@@ -144,7 +157,8 @@ class DB:
             if speaker == "user":
                 inputs = set(filter(None, (self.session(sid)["inputs"] or "").split(","))) | {kind}
                 self.con.execute(
-                    "UPDATE SESSION SET turns = turns + 1, inputs = ?, last_active_at = ?,"
+                    # 마무리 처리한 대화를 다시 열어 이어 말하면 다시 처리 대상 (closed_at 비움, FR-CONV-02)
+                    "UPDATE SESSION SET turns = turns + 1, inputs = ?, last_active_at = ?, closed_at = NULL,"
                     " title = COALESCE(title, ?) WHERE id = ?",
                     # shortcut: 주제명은 2차 반복의 구조화(LLM) 전까지 첫 발화 앞 20자
                     (",".join(sorted(inputs)), t, text[:20], sid),
@@ -221,7 +235,8 @@ class DB:
             for k, v in kw.items():
                 assert k in {"values_json", "followup_enabled", "assistant_name", "media_save_enabled",
                              "custom_values_json", "user_title", "dev_pw", "tone", "tone_offered", "tone_enabled",
-                             "retention_days", "memory_enabled", "relationship_stage", "stage_at", "greeted_on"}, k
+                             "retention_days", "memory_enabled", "relationship_stage", "stage_at", "greeted_on",
+                             "dependency_level", "dependency_at", "dep_signals", "proactive"}, k
                 self.con.execute(f"UPDATE USER_PROFILE SET {k} = ? WHERE id = 1", (v,))
 
     # --- 세션 종료·분석 ---

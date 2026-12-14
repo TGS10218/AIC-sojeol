@@ -55,7 +55,9 @@ def test_memory_off_stops_recall_and_extraction(make):
     ctl.update_settings(memory_enabled=0)
     sid = _done_topic(ctl)
     assert db.con.execute("SELECT COUNT(*) FROM MEMORY_FACT").fetchone()[0] == 0
-    assert "MemoryOut" not in [n for n, _ in fake.requests]
+    # 마무리 처리 모델 호출은 의존 신호(안전) 때문에 하지만, 사실·요약은 저장하지 않음
+    done = db.con.execute("SELECT summary, closed_at FROM SESSION WHERE id != ?", (sid,)).fetchone()
+    assert done["summary"] == "" and done["closed_at"]
     assert "기억" not in ctl._reply_extra(sid, ABOUT_MONEY)
 
 
