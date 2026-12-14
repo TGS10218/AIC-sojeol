@@ -167,11 +167,10 @@ def test_it_15_resume_and_reanalyze(make):
     ctl, db, _ = make()
     sid = talk(ctl, 2)
     ctl.end(sid, NOW)
-    assert ctl.keep(sid, "resume") == "resume" and db.session(sid)["status"] == "ACTIVE"
-    ctl.handle_text(sid, "근데 그 친구가 요즘 형편이 어렵대요")
+    ctl.handle_text(sid, "근데 그 친구가 요즘 형편이 어렵대요")  # 정리 뒤에 이어 말하면 같은 대화가 다시 열림
+    assert db.session(sid)["status"] == "ACTIVE"
     ctl.end(sid, NOW)
-    rounds = db.con.execute("SELECT round, kept_at FROM ANALYSIS ORDER BY round").fetchall()
-    assert [r[0] for r in rounds] == [1, 2] and rounds[0][1] is not None
+    assert [r[0] for r in db.con.execute("SELECT round FROM ANALYSIS ORDER BY round")] == [1, 2]
     assert db.con.execute("SELECT COUNT(DISTINCT analysis_id) FROM OPTION").fetchone()[0] == 2
     assert ctl.reopen(sid).status == "DONE"
 
@@ -202,14 +201,6 @@ def test_ut_core_03_list_sorted(make):
     ids = [talk(ctl, 1) for _ in range(3)]
     listed = [s[0] for s in ctl.list_sessions()]
     assert listed == list(reversed(ids)) and all(s[1] for s in ctl.list_sessions())
-
-
-def test_ut_core_04_keep_home(make):
-    ctl, db, _ = make()
-    sid = talk(ctl, 1)
-    ctl.end(sid, NOW)
-    assert ctl.keep(sid, "home") == "home" and db.session(sid)["status"] == "DONE"
-    assert db.con.execute("SELECT kept_at FROM ANALYSIS").fetchone()[0]
 
 
 def test_ut_voice_02_stt_failure_no_file(make, monkeypatch, tmp_path):
@@ -366,21 +357,17 @@ def test_trend_one_point_per_session(make):
     assert "seg-s" in render.trend_html(t, False)
 
 
-def test_report_bookmark_per_round(make):
-    """분석할 때마다 대화창에 리포트 안내가 남고, n번째 안내가 n회차 리포트를 다시 엶 (MVP v0.5.0)."""
+def test_report_per_round(make):
+    """분석할 때마다 대화창에 정리 안내가 남고, 회차마다 분석 결과가 따로 저장됨 (MVP v0.5.0)."""
     from sojeol.core.models import MSG_REPORT
-    from sojeol.ui import widgets
     ctl, _, _ = make()
     sid = talk(ctl, 1)
     ctl.end(sid, NOW)
-    ctl.keep(sid, "resume")
     ctl.handle_text(sid, "다시 생각해 보니 모임 전에 말하고 싶어요")
     ctl.end(sid, NOW)
     reports = [t for t in ctl.timeline(sid) if t["kind"] == "report"]
     assert len(reports) == 2 and reports[0]["text"] == MSG_REPORT
     assert ctl.output(sid, 1) is not None and ctl.output(sid, 2) is not None and ctl.output(sid, 3) is None
-    html = widgets.chat_html(ctl.timeline(sid), ctl.report_titles(sid))
-    assert "1번째 추천 순위" in html and "2번째 추천 순위" in html and "추천내역" in html and "bm-tab" in html
 
 
 def test_rename_up_to_100(make):

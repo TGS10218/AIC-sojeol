@@ -1,193 +1,22 @@
-"""결과·추이 화면 렌더링 (SB R01, R02, T01). AnalysisOutput → HTML, 추이 → Plotly."""
+"""개발자 콘솔 마음 추이(T01)·대화 화면 보조 렌더링. 추이 → Plotly·HTML."""
 from datetime import timedelta
 from html import escape as e
 
 import plotly.graph_objects as go
 
-from sojeol.core.models import EMOTION_SRC, EMOTIONS, MSG_03, MSG_04, MSG_06, AnalysisOutput
+from sojeol.core.models import EMOTIONS, MSG_03
 from sojeol.ui.widgets import _kst
 
-RISK = {"low": ("낮음", "#14B8A6"), "mid": ("중간", "#F59E0B"), "high": ("높음", "#F87171")}
 INDEX = {"depression_score": "우울도", "anxiety_score": "불안도", "stress_score": "스트레스 지수",
          "insomnia_score": "수면 불편도", "wellbeing_score": "웰빙 지수"}
-# 지수 한 줄 설명 (진단 아님). 참고한 척도는 INDEX_SRC로 지수 묶음 아래에 한 번만 표시
-INDEX_DESC = {"depression_score": "기분이 가라앉고 흥미가 줄어든 정도예요.",
-              "anxiety_score": "걱정과 긴장이 쉽게 가라앉지 않는 정도예요.",
-              "stress_score": "일이 버겁고 내 뜻대로 안 된다고 느끼는 정도예요.",
-              "insomnia_score": "잠들거나 계속 자기 어렵고 낮에 지장이 있는 정도예요.",
-              "wellbeing_score": "기분 좋고 활기 있게 지낸 정도예요. 높을수록 좋아요."}
-
-
-# 점수 구간(0~19, 20~39, 40~59, 60~79, 80~100)별 한마디. {n} 점수, {t} 호칭 (MVP v0.7.0 개인화)
-SCORE_TALK = {
-    "depression_score": ("{n}점! 기분이 꽤 가볍게 떠 있네요. 이 흐름 그대로 가져가요, {t}!",
-                         "{n}점! 살짝 처지는 날도 있지만 잘 버티고 계세요.",
-                         "{n}점! 기분이 반쯤 가라앉아 있어요. 오늘은 좋아하는 일 하나를 일부러 끼워 넣어 봐요.",
-                         "{n}점! 기분이 많이 가라앉아 있네요.. {t}의 흥미거리를 꼭 찾길 바랄게요, 화이팅!",
-                         "{n}점! 마음이 꽤 무거운 상태예요. 혼자 버티지 말고 믿는 사람이나 전문 상담과 나눠 봐요."),
-    "anxiety_score": ("{n}점! 마음이 잔잔한 편이에요. 걱정이 끼어들 틈이 별로 없네요.",
-                      "{n}점! 걱정이 조금 있지만 손에 쥘 만한 크기예요.",
-                      "{n}점! 걱정이 자꾸 고개를 드네요. 걱정거리를 종이에 적어 두면 머리가 한결 가벼워져요.",
-                      "{n}점! 긴장이 꽤 높아요. 숨을 길게 내쉬는 것부터 해 봐요, {t}.",
-                      "{n}점! 불안이 크게 올라와 있어요. 오늘은 큰 결정을 미루고 몸부터 쉬게 해 줘요."),
-    "stress_score": ("{n}점! 일이 {t} 손안에 있다는 느낌이 좋네요.",
-                     "{n}점! 조금 바쁘지만 아직 조절이 되는 수준이에요.",
-                     "{n}점! 해야 할 일이 버겁게 느껴지기 시작했어요. 오늘 할 일을 딱 하나만 골라 봐요.",
-                     "{n}점! 스트레스가 꽤 쌓였네요. {t}, 미뤄도 되는 일부터 내려놔요.",
-                     "{n}점! 한계에 가까워요. 도움을 청하는 것도 실력이에요."),
-    "insomnia_score": ("{n}점! 잠은 잘 챙기고 계시네요. 최고의 보약이에요.",
-                       "{n}점! 가끔 뒤척이는 정도예요.",
-                       "{n}점! 잠이 조금 흔들리고 있어요. 자기 전 화면 보는 시간부터 줄여 봐요.",
-                       "{n}점! 잠이 많이 불편하네요. 낮잠은 짧게, 일어나는 시간은 일정하게 해 봐요.",
-                       "{n}점! 잠 때문에 낮까지 지장이 커요. 오래가면 진료로 확인해 보는 걸 권해요."),
-    "wellbeing_score": ("{n}점! 활기가 바닥이에요.. {t}만의 작은 즐거움 하나를 오늘 꼭 챙겨요.",
-                        "{n}점! 기운이 좀 빠져 있어요. 햇볕 쬐며 10분 걷기부터 해 봐요.",
-                        "{n}점! 기분도 활기도 중립이시네요. calm한 하루도 필요할 때가 있죠!",
-                        "{n}점! 꽤 좋은 컨디션이에요. 이 기세로 미뤄 둔 일 하나 해치워요.",
-                        "{n}점! 에너지가 넘치네요. 오늘 같은 날을 기록해 두면 힘든 날 꺼내 볼 수 있어요."),
-}
-
-
-def score_talk(key: str, n: int, title: str) -> str:
-    return SCORE_TALK[key][min(4, max(0, int(n)) // 20)].format(n=int(n), t=title)
-
-
-# 감정 27종 한 줄 설명 (LLM이 이번 대화에서 그 감정이 생긴 이유를 못 적었을 때 대신 보여 줌)
-EMO_DESC = {
-    "감탄": "누군가의 행동이나 능력이 대단해 보일 때 드는 감정이에요.", "흠모": "누군가를 아끼고 사랑스럽게 여기는 감정이에요.",
-    "미적 감상": "아름다운 것을 보고 마음이 움직이는 감정이에요.", "즐거움": "웃기거나 재미있어서 드는 가벼운 감정이에요.",
-    "분노": "부당하다고 느끼거나 방해받을 때 치미는 감정이에요.", "불안": "앞으로 일이 잘못될까 마음이 졸이는 감정이에요.",
-    "경외": "크고 압도적인 것 앞에서 작아지는 듯한 감정이에요.", "어색함": "상황이나 관계가 불편하고 민망한 감정이에요.",
-    "지루함": "흥미가 없고 시간이 더디게 가는 감정이에요.", "평온": "마음이 가라앉고 편안한 감정이에요.",
-    "혼란": "무엇이 맞는지 몰라 갈피를 못 잡는 감정이에요.", "갈망": "무언가를 몹시 원하고 바라는 감정이에요.",
-    "혐오": "싫고 밀어내고 싶은 감정이에요.", "공감의 아픔": "남이 아파하는 걸 보며 함께 아픈 감정이에요.",
-    "황홀": "무언가에 푹 빠져 넋을 잃는 감정이에요.", "신남": "기대와 에너지로 들뜬 감정이에요.",
-    "두려움": "위험하다고 느낄 때 몸이 움츠러드는 감정이에요.", "공포": "끔찍한 일을 보거나 떠올릴 때 드는 강한 두려움이에요.",
-    "흥미": "더 알고 싶고 궁금한 감정이에요.", "기쁨": "좋은 일로 마음이 밝아지는 감정이에요.",
-    "그리움": "지나간 시간이나 사람을 다시 떠올리는 감정이에요.", "안도": "걱정하던 일이 풀려 마음이 놓이는 감정이에요.",
-    "설렘": "누군가에게 끌리고 두근거리는 감정이에요.", "슬픔": "잃거나 기대가 무너져 마음이 아픈 감정이에요.",
-    "만족": "원하던 것을 이뤄 흡족한 감정이에요.", "성적 욕구": "성적으로 끌리는 감정이에요.",
-    "놀람": "예상 못 한 일에 순간 놀라는 감정이에요.",
-}
 EMO_COUNT_NOTE = (f"이 앱은 감정을 {len(EMOTIONS)}가지로 구분해요 ({', '.join(EMOTIONS)}). "
                   "여기에는 그중 지난 7일 대화에서 나온 감정만 보여요.")
-AXIS_LABEL = {"reversibility": "되돌릴 수 있음", "relationship": "관계에 좋음", "long_term": "1년 뒤에도 이득",
-              "feasibility": "실제로 해낼 수 있음", "value_fit": "사용자 가치와 맞음"}
-
-
-def to_points(mix: dict[str, float]) -> list[tuple[str, int]]:
-    """비율 → 합이 정확히 100인 정수 점수, 높은 순 (최대 나머지 방식)."""
-    total = sum(v for v in mix.values() if v > 0) or 1
-    raw = [(k, max(v, 0) / total * 100) for k, v in mix.items()]
-    pts = {k: int(v) for k, v in raw}
-    for k, _ in sorted(raw, key=lambda kv: -(kv[1] - int(kv[1])))[:100 - sum(pts.values())]:
-        pts[k] += 1
-    return sorted(pts.items(), key=lambda kv: -kv[1])
-
-
-INDEX_SRC = ("지수는 대화 속 표현을 각 척도의 문항 영역에 비춰 추정한 값이에요. "
-             "참고 척도: 우울도 PHQ-9, 불안도 GAD-7, 스트레스 PSS, 수면 불편도 ISI, 웰빙 WHO-5")
-
-
-def _axes(opt) -> str:
-    """순위 기준: 5개 축 점수 (1~5). 접힌 제목은 AI 말투 질문 대신 건조한 안내 문구 (MVP v0.9.0 피드백)."""
-    rows = "".join(f"<div class='ax'><span>{AXIS_LABEL[k]}</span><span class='axb'>"
-                   + "".join(f"<i class='{'on' if i < getattr(opt.axes, k) else ''}'></i>" for i in range(5))
-                   + f"</span><b>{getattr(opt.axes, k)}/5</b></div>" for k in AXIS_LABEL)
-    return ("<details class='why-rank'><summary>순위 기준</summary>" + rows
-            + "<p class='note'>후회 가능성 점수는 위 5개 기준에 사용자님이 중요하게 여기는 가치와 지난 점검 기록을 더해 계산해요. "
-              "점수가 낮을수록 앞 순위예요. 방향이 비슷한 조언은 하나만 남겼고, 누구나 떠올릴 흔한 조언은 점수가 낮아도 뒤로 보냈어요.</p></details>")
-
-
-def _fb(aid, rank: int, fb: dict) -> str:
-    """좋아요·별로예요·해봤어요 버튼 (누르면 바로 저장, 다시 누르면 취소)."""
-    if aid is None:
-        return ""
-    v, done = fb.get("vote"), fb.get("done")
-    on = lambda b: " on" if b else ""
-    return (f"<div class='fb' data-a='{aid}' data-r='{rank}'>"
-            f"<button class='fb-up{on(v == 'up')}' aria-pressed='{str(v == 'up').lower()}'>👍 좋아요</button>"
-            f"<button class='fb-down{on(v == 'down')}' aria-pressed='{str(v == 'down').lower()}'>👎 별로예요</button>"
-            f"<button class='fb-done{on(done)}' aria-pressed='{str(bool(done)).lower()}'>✓ 해봤어요</button></div>")
-
-
-def _option(opt, aid=None, fb: dict | None = None, demoted: bool = False) -> str:
-    label, color = RISK[opt.regret_risk]
-    top = opt.rank == 1
-    pct = round(max(0.0, min(1.0, opt.regret_score)) * 100)
-    return (f"<div class='opt{' top' if top else ''}'>"
-            f"<div class='row'><span class='rank'>{opt.rank}</span><b class='act'>{e(opt.action)}</b>"
-            f"<span class='badge t'>{e(opt.timing)}</span>{'<span class=rec>추천</span>' if top else ''}</div>"
-            f"<div class='mind'>{e(opt.mindset)}</div>"
-            f"<div class='row regret'><span class='badge' style='background:{color}'>후회 가능성 {label}</span>"
-            f"<span class='gauge' role='meter' aria-valuemin='0' aria-valuemax='100' aria-valuenow='{pct}'"
-            f" aria-label='후회 가능성 {pct}점'><span style='width:{pct}%;background:{color}'></span></span>"
-            f"<span class='gv'>{pct}<small>/100</small></span></div>"
-            f"<div class='why{' strong' if top else ''}'>{e(opt.reason)}</div>"
-            f"{'<p class=demoted>점수는 낮지만 흔한 조언이라 순위를 뒤로 보냈어요.</p>' if demoted else ''}"
-            f"{_axes(opt)}{_fb(aid, opt.rank, (fb or {}).get(opt.rank, {}))}</div>")
 
 
 def josa(word: str, pair: str = "이가") -> str:
     """받침이 있으면 pair[0], 없으면 pair[1]을 붙임 (설정에서 바꾼 이름에 조사 맞추기)."""
     c = ord(word[-1]) - 0xAC00 if word else -1
     return word + (pair[0] if 0 <= c < 11172 and c % 28 else pair[1])
-
-
-def mindset_html(o: AnalysisOutput, contacts: list[dict], fb: dict | None = None,
-                 name: str = "소절이") -> tuple[str, str]:
-    """R02 마인드셋 추천을 (1~2순위, 나머지)로 나눔. 사이에 "다른 대화주제도 있어" 등 버튼이 들어감."""
-    summary = o.summary or f"{o.situation['issue']} {o.situation['goal']}"  # v0.7.0 이전 분석은 쟁점·목표로 대신
-    top = [f"<section class='topic'><div class='topic-h'>{e(josa(name))} 해석한 이번 대화 주제</div>"
-           f"<b>{e(o.title)}</b><p>{e(summary)}</p></section>"]
-    if o.risk_level == "mid":  # FR-CARE-08(권유 카드)
-        nums = " · ".join(f"{e(c['name'])} {e(c['number'])}" for c in contacts)
-        top.append(f"<div class='care'>{MSG_04}<br><small>{nums}</small></div>")
-    # 앞 순위보다 점수가 낮은(더 좋은) 항목 = 뻔한 조언이라 순위를 내린 항목 (벌점은 저장하지 않으므로 점수로 판단)
-    cards = [_option(x, o.analysis_id, fb, any(y.regret_score > x.regret_score for y in o.options[:i]))
-             for i, x in enumerate(o.options)]
-    top += cards[:2]
-    rest = cards[2:]
-    rest.append(f"<p class='ev'>{e(o.evidence)} · {e(o.uncertainty)}</p>")
-    if o.expert_domain != "none":  # FR-GRD-05(전문가 확인)
-        rest.append(f"<p class='expert'>{MSG_06}</p>")
-    s = o.situation  # 상황 정리: 접지 않고 맨 아래에 펼쳐 둠 (나중에 시각화로 키울 자리)
-    rest.append(f"<section class='sit'><h3>{e(josa(name))} 정리한 상황</h3>"
-                f"<p><b>사실</b> {e(', '.join(s['facts']))}</p><p><b>감정</b> {e(', '.join(s['emotions']))}</p>"
-                f"<p><b>쟁점</b> {e(s['issue'])}</p><p><b>목표</b> {e(s['goal'])}</p></section>")
-    return "<div class='r02'>" + "".join(top) + "</div>", "<div class='r02'>" + "".join(rest) + "</div>"
-
-
-def _bar(label: str, val: float, color: str, note: str = "", desc: str = "", talk: str = "") -> str:
-    """점수는 이름 바로 오른쪽("##점"). talk(점수별 한마디)와 desc(뜻)는 게이지 바로 아래, 게이지 폭 기준 가운데."""
-    sub = ""
-    if talk or desc:
-        sub = (f"<div class='bar bd'><span class='bl'></span><span class='bdt'>"
-               + (f"<b class='talk'>{e(talk)}</b>" if talk else "") + (f"<span>{e(desc)}</span>" if desc else "")
-               + "</span></div>")
-    return (f"<div class='bar'><span class='bl'>{e(label)}{note} <b class='pt'>{val:.0f}점</b></span>"
-            f"<span class='bt'><span class='bf' style='width:{max(0, min(100, val))}%;background:{color}'></span></span>"
-            f"</div>{sub}")
-
-
-def status_html(o: AnalysisOutput, title: str = "사용자님") -> str:
-    """R01 멘탈 스테이터스. title: 점수별 한마디에 넣을 호칭."""
-    m, s = divmod(o.session.get("duration_sec", 0), 60)
-    parts = [f"<p>상담 길이 {m}분 {s}초 · {o.session.get('turns', 0)}턴</p>",
-             f"<h3>지수 <small class='note'>{MSG_03}</small></h3>"]
-    for k, label in INDEX.items():
-        v = getattr(o, k)
-        parts.append(_bar(label, v, "#14B8A6" if k == "wellbeing_score" else "#4F46E5",
-                          " <small>(높을수록 좋음)</small>" if k == "wellbeing_score" else "", INDEX_DESC[k],
-                          score_talk(k, v, title)))
-    parts.append(f"<p class='src'>{INDEX_SRC}</p>")
-    parts.append("<h3>감정 비중</h3>")
-    notes = o.session_report.get("emotion_notes") or {}
-    for emo, pt in to_points(o.session_report["emotion_mix"]):
-        parts.append(_bar(emo, pt, "#F59E0B", desc=notes.get(emo) or EMO_DESC.get(emo, "")))
-    parts.append("<p class='src'>감정 비중은 모두 합쳐 100점이고, 높은 점수부터 차례로 놓았어요. "
-                 f"감정은 아래 연구의 27가지 범주로 나눠요.<br>{EMOTION_SRC}</p>")
-    return "<div class='r01'>" + "".join(parts) + "</div>"
 
 
 SESSION_COLORS = ("#4F46E5", "#14B8A6", "#F59E0B", "#EC4899", "#0EA5E9", "#84CC16", "#A855F7", "#F97316")
@@ -277,7 +106,7 @@ def trend_html(t: dict, followup_on: bool) -> str:
     parts.append("<div class='legend'>" + "".join(
         f"<span><i style='background:{color[p['sid']]}'></i>{e(p['title'])} · {p['at']:%m/%d %H:%M}</span>"
         for p in pts) + "</div>")
-    parts.append("<h3>해 본 추천 <small class='note'>결과 화면에서 ✓ 해봤어요를 누른 추천이에요</small></h3>")
+    parts.append("<h3>해 본 추천 <small class='note'>v0.17 결과 화면에서 ✓ 해봤어요를 누른 기록 (지금은 새로 쌓이지 않음)</small></h3>")
     done = t.get("done_items") or []
     parts.append("<ul class='done'>" + "".join(f"<li>✓ {e(r['action'])} <small>{e(r['title'] or '')} · {_kst(r['done_at']):%Y-%m-%d}</small></li>"
                                                 for r in done) + "</ul>" if done else "<p class='note'>아직 없어요.</p>")
@@ -300,17 +129,7 @@ CSS = """
 .msg01 {font-size:.8rem; color:#6b7280; text-align:center}
 .e01, .care {background:#FDE7D9; border-radius:16px; padding:1rem}
 .e01 *, .care, .care * {color:#9A3412 !important}
-.r02 .opt {border:1px solid #d1d5db; border-radius:14px; padding:.8rem 1rem; margin:.6rem 0}
-.r02 .opt.top {border:2px solid #4F46E5}
-.r02 .row {display:flex; gap:.5rem; align-items:center; flex-wrap:wrap}
-.r02 .rank {background:#4F46E5; color:#fff; border-radius:50%; width:1.6rem; height:1.6rem; display:inline-flex;
-  align-items:center; justify-content:center; font-weight:700}
-.r02 .badge {border-radius:999px; padding:.1rem .6rem; font-size:.8rem; color:#fff; background:#6b7280}
-.r02 .rec {color:#4F46E5; font-weight:800}
-.r02 .mind {opacity:.8; margin:.3rem 0}
-.r02 .why.strong {font-weight:700}
-.r02 .ev, .note {opacity:.7; font-size:.85rem}
-.r02 .expert {color:#9A3412}
+.note {opacity:.7; font-size:.85rem}
 .bar {display:flex; align-items:center; gap:.6rem; margin:.3rem 0}
 .bar .bl {width:9rem} .bar .bt {flex:1; height:.7rem; background:#e5e7eb; border-radius:999px; overflow:hidden}
 .bar .bf {display:block; height:100%} .bar .bv {width:2.5rem; text-align:right}
@@ -378,23 +197,11 @@ CSS += """
 .ver {margin-top:1rem; opacity:.75}
 """
 
-# MVP v0.4.0: 로고, 페이지 제목, 토글형 전환, 후회 게이지
+# MVP v0.4.0: 로고, 페이지 제목
 CSS += """
 .logo {background:none !important; border:none !important; box-shadow:none !important; font-size:1.35rem !important;
   font-weight:900 !important; justify-content:flex-start !important; padding:.2rem 0 !important; letter-spacing:-.02em}
 .ptitle {text-align:center} .ptitle h2 {margin:.4rem 0 .2rem}
-.r02 h3.sub {opacity:.8; margin:.2rem 0 .4rem}
-.r02 .regret {flex-wrap:nowrap} .r02 .gauge {flex:1; max-width:220px; height:.6rem; background:#e5e7eb;
-  border-radius:999px; overflow:hidden} .r02 .gauge span {display:block; height:100%}
-.r02 .gv {font-weight:700; font-size:.9rem} .r02 .gv small {opacity:.6}
-.r02 .sit {border-top:1px dashed #9ca3af; margin-top:1rem; padding-top:.6rem}
-.seg {display:flex; justify-content:center} .seg .wrap {display:inline-flex !important; gap:0 !important;
-  background:#e5e7eb; border-radius:999px; padding:3px !important; flex-wrap:nowrap !important}
-.seg label {border-radius:999px !important; border:none !important; background:transparent !important;
-  padding:.35rem 1rem !important; cursor:pointer; color:#374151 !important}
-.seg label.selected {background:#4F46E5 !important; color:#fff !important; box-shadow:0 1px 4px rgba(0,0,0,.2)}
-.seg label.selected * {color:#fff !important}
-.seg input[type=radio] {position:absolute; opacity:0; pointer-events:none}
 .sort-dd input {font-size:.85rem !important; padding-right:1.6rem !important; text-overflow:ellipsis}
 .list-head {gap:6px !important}
 .howto {list-style:decimal; text-align:left; max-width:560px; margin:0 auto; line-height:1.8}
@@ -420,20 +227,8 @@ CSS += """
 
 # MVP v0.7.0: 대화 주제 해석, 점수 옆 표기, 왜 이 순위, 피드백 버튼, 주간 요약, 연락처 버튼, 하단 탭
 CSS += """
-.r02 .topic {border-left:4px solid #4F46E5; padding:.4rem .8rem; margin:.2rem 0 .8rem; background:var(--block-background-fill);
-  border-radius:0 10px 10px 0} .r02 .topic-h {font-size:.78rem; opacity:.7; font-weight:700}
-.r02 .topic b {display:block; font-size:1.05rem; margin:.15rem 0} .r02 .topic p {margin:0; line-height:1.6}
 .bar .bl {width:11rem} .bar .pt {color:#4F46E5; margin-left:.2rem; white-space:nowrap}
 .bar .bdt {display:flex; flex-direction:column; gap:.1rem} .bar .bdt .talk {font-size:.85rem; opacity:1; color:var(--body-text-color)}
-.r02 .demoted {margin:.3rem 0 0; font-size:.8rem; opacity:.75}
-.why-rank {margin:.4rem 0 .2rem; font-size:.85rem} .why-rank summary {cursor:pointer; color:#4F46E5; font-weight:700}
-.why-rank .ax {display:flex; align-items:center; gap:.5rem; margin:.2rem 0} .why-rank .ax span:first-child {width:9rem}
-.why-rank .axb {display:inline-flex; gap:3px} .why-rank .axb i {width:1.1rem; height:.5rem; border-radius:3px; background:#e5e7eb}
-.why-rank .axb i.on {background:#4F46E5}
-.fb {display:flex; gap:.4rem; flex-wrap:wrap; margin-top:.5rem} .fb button {font:inherit; font-size:.8rem; cursor:pointer;
-  border-radius:999px; padding:.2rem .7rem; border:1px solid var(--border-color-primary); background:transparent;
-  color:var(--body-text-color)} .fb button.on {background:#4F46E5; color:#fff; border-color:#4F46E5}
-.fb .fb-done.on {background:#14B8A6; border-color:#14B8A6}
 .week {border:1px solid #C7D2FE; border-radius:14px; padding:.7rem 1rem; margin:.3rem 0 .6rem}
 .week .wk {display:flex; flex-wrap:wrap; gap:.4rem 1.2rem; margin-top:.3rem; font-size:.9rem}
 .t01 ul.done {padding-left:1rem} .t01 ul.done small {opacity:.6}
@@ -457,7 +252,6 @@ CSS += """
   .chead .note:empty, .chead .note:has(> div:empty) {display:none}
   .cw .cs {height:calc(100dvh - 320px); min-height:300px; padding:.6rem}
   .cw .m {max-width:92%}
-  .seg label {padding:.4rem .7rem !important; font-size:.85rem !important; white-space:nowrap}
 }
 .cw .m .bub {word-break:keep-all; overflow-wrap:anywhere}
 .offline {position:fixed; top:0; left:0; right:0; z-index:100; background:#F59E0B; color:#111; text-align:center;

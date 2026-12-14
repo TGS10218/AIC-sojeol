@@ -1,6 +1,7 @@
 """SQLite 접근 (SDD §6). 연결마다 foreign_keys를 켜야 ON DELETE CASCADE가 동작."""
 import json
 import sqlite3
+import threading
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
@@ -88,12 +89,27 @@ class DB:
     def __init__(self, path: str | Path = ":memory:"):
         if path != ":memory:":
             Path(path).parent.mkdir(parents=True, exist_ok=True)
-        # Gradio가 이벤트를 작업 스레드에서 처리하므로 스레드 검사 해제 (쓰기는 한 프로세스)
-        self.con = sqlite3.connect(path, check_same_thread=False)
-        self.con.row_factory = sqlite3.Row
-        self.con.execute("PRAGMA foreign_keys = ON")
+        # 파일 DB는 스레드마다 연결을 따로 씀: 화면 처리와 뒤에서 도는 대화 마무리·작업 노트가 한 연결을
+        # 동시에 쓰면 읽기가 빈 결과로 끝나는 일이 있었음 (v0.18.0). 메모리 DB는 연결마다 따로라 하나를 나눠 씀
+        self._path, self._local = str(path), threading.local()
+        self._shared = self._connect() if path == ":memory:" else None
         self.con.executescript(SCHEMA)
         self._migrate()
+
+    def _connect(self) -> sqlite3.Connection:
+        con = sqlite3.connect(self._path, check_same_thread=False, timeout=10)
+        con.row_factory = sqlite3.Row
+        con.execute("PRAGMA foreign_keys = ON")
+        return con
+
+    @property
+    def con(self) -> sqlite3.Connection:
+        if self._shared is not None:
+            return self._shared
+        c = getattr(self._local, "c", None)
+        if c is None:
+            c = self._local.c = self._connect()
+        return c
 
     def _migrate(self) -> None:
         """MVP v0.3.0에서 추가한 열. 기존 DB에도 붙여 줌."""
@@ -280,12 +296,6 @@ class DB:
             return None, []
         opts = self.con.execute("SELECT * FROM OPTION WHERE analysis_id = ? ORDER BY rank", (a["id"],)).fetchall()
         return a, opts
-
-    def keep(self, sid: str) -> None:
-        with self.con:
-            self.con.execute(
-                "UPDATE ANALYSIS SET kept_at = ? WHERE id = (SELECT id FROM ANALYSIS WHERE session_id = ? ORDER BY round DESC LIMIT 1)",
-                (now(), sid))
 
     def score_history(self, limit: int = 50) -> list[dict]:
         """상담 수준·추이용 분석 기록 (세션별 마지막 회차, 오래된 것부터)."""

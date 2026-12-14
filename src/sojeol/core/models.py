@@ -68,9 +68,6 @@ TurnResult.model_rebuild()  # TurnResult.choices가 뒤에 정의된 Choice를 �
 EMOTIONS = ("감탄", "흠모", "미적 감상", "즐거움", "분노", "불안", "경외", "어색함", "지루함", "평온", "혼란", "갈망",
             "혐오", "공감의 아픔", "황홀", "신남", "두려움", "공포", "흥미", "기쁨", "그리움", "안도", "설렘", "슬픔",
             "만족", "성적 욕구", "놀람")
-EMOTION_SRC = ("Cowen, A. S., & Keltner, D. (2017). Self-report captures 27 distinct categories of emotion bridged by "
-               "continuous gradients. <i>Proceedings of the National Academy of Sciences, 114</i>(38), E7900–E7909. "
-               "https://doi.org/10.1073/pnas.1702247114")
 
 
 class EmotionShare(BaseModel):

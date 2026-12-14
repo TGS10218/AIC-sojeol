@@ -27,11 +27,11 @@ def test_chat_date_separator_and_time_kst():
              {"speaker": "ai", "kind": "text", "text": "**b**", "at": "2026-12-09T15:01:00+00:00"}]  # KST 12/10 00:01
     html = widgets.chat_html(items)
     assert html.count("class='dsep'") == 2 and "2026년 12월 10일 (목)" in html
-    assert "23:59" in html and "00:01" in html and "<b>b</b>" in html and "bm-tab" not in html
+    assert "23:59" in html and "00:01" in html and "<b>b</b>" in html 
 
 
 def test_nav_html_carries_page_and_session():
-    assert "data-p='result'" in widgets.nav_html("result", "abc", 1) and "data-s='abc'" in widgets.nav_html("x", "abc", 1)
+    assert "data-p='chat'" in widgets.nav_html("chat", "abc", 1) and "data-s='abc'" in widgets.nav_html("x", "abc", 1)
 
 
 def test_llm_calls_recorded(monkeypatch):
@@ -83,12 +83,3 @@ def test_dev_console_password_lock_and_change():
     assert "**" not in d.DEFAULT_PW_HASH  # 초기 비밀번호 평문이 코드에 없음
 
 
-def test_status_html_emotion_notes_and_single_source_line():
-    from sojeol.ui import render
-    from types import SimpleNamespace as NS
-    o = NS(session={"duration_sec": 60, "turns": 2}, depression_score=10, anxiety_score=20, stress_score=30,
-           insomnia_score=40, wellbeing_score=50,
-           session_report={"emotion_mix": {"걱정": 0.7, "귀찮음": 0.3}, "emotion_notes": {"걱정": "치아가 부러졌을까 걱정"}})
-    html = render.status_html(o)
-    assert "치아가 부러졌을까 걱정" in html
-    assert "문항 영역 참고" not in html and html.count("PHQ-9") == 1

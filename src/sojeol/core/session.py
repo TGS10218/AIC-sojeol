@@ -11,7 +11,7 @@ import numpy as np
 
 from sojeol import config
 from sojeol.analysis import memory, mindset, structurer
-from sojeol.core.models import (Choice, WorkNoteOut, MSG_07, MSG_09, MSG_09_AUTH, MSG_11, MSG_REPORT, STT_OFF, AnalysisOutput, Axes, RankedOption,
+from sojeol.core.models import (Choice, WorkNoteOut, MSG_04, MSG_06, MSG_07, MSG_09, MSG_09_AUTH, MSG_11, MSG_REPORT, STT_OFF, AnalysisOutput, Axes, RankedOption,
                                 SessionResult, TurnResult)
 from sojeol.llm import client as llm_client
 from sojeol.followup import dependency, scheduler
@@ -175,11 +175,6 @@ class SessionController:
         """대화 화면용: 말한 쪽, 종류, 글, 시각(UTC ISO). 분석 리포트 말(kind=report)은 n번째가 n회차."""
         return [{"speaker": r["speaker"], "kind": r["kind"], "text": r["text"], "at": r["created_at"]}
                 for r in self.db.turns(session_id)]
-
-    def report_titles(self, session_id: str) -> dict[int, str]:
-        """분석 회차 → 그 회차 제목 (대화창 북마크 표시용)."""
-        return {r[0]: r[1] or "" for r in self.db.con.execute(
-            "SELECT round, title FROM ANALYSIS WHERE session_id = ?", (session_id,))}
 
     def sorting(self, sid: str) -> bool:
         """고민 정리 갈래 안인지 (FR-AUX-01): 마지막 분석 뒤로 "선택지로 정리하기" 칩을 눌렀고 아직 그만두지 않음."""
@@ -744,6 +739,11 @@ class SessionController:
         opts = out.options[:MAX_CHOICES - 1]
         fmt = dict(n=len(opts), title=self.user_title(), top=opts[0].action, reason=opts[0].reason.strip())
         text = guard.sanitize((SORT_DONE_PLAIN if self._dep_level() == "high" else SORT_DONE).format(**fmt))
+        # 옛 결과 화면에만 있던 안전 문구를 대화 안으로 (위험 중간이면 상담 권유와 번호, 전문 영역이면 전문가 확인)
+        if out.risk_level == "mid":
+            text += f"\n\n{MSG_04} " + " · ".join(f"{c['name']} {c['number']}" for c in self.cfg.get("contacts", []))
+        if out.expert_domain != "none":
+            text += f"\n\n{MSG_06}."
         self.db.add_turn(sid, "ai", "text", text)
         chips = self._chips(sid, [Choice(kind="continue", label=o.action) for o in opts])
         return TurnResult(crisis=False, user_text="", ai_text=text, reply_kind="backchannel", choices=chips)
@@ -921,13 +921,6 @@ class SessionController:
                                 (c["threshold"] * (c["keep_quick"] if quick else c["keep_slow"]), session_id))
         self.db.set_status(session_id, "ACTIVE")
         return quick
-
-    def keep(self, session_id: str, next: str) -> str:
-        """결과 확정 후 이동 (FR-RES-03~04). resume이면 같은 세션을 ACTIVE로."""
-        self.db.keep(session_id)
-        if next == "resume":
-            self.db.set_status(session_id, "ACTIVE")
-        return next
 
 
     # --- 설정 (S01) ---

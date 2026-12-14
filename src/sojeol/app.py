@@ -23,18 +23,16 @@ cfg = config.load()
 ctl = SessionController(DB(config.ROOT / cfg["db_path"]), cfg)
 log = logging.getLogger(__name__)
 _bg = ThreadPoolExecutor(max_workers=2)  # 세션 분석을 돌리는 동안 화면에 진행 상황을 계속 그림
-SCREENS = ("home", "chat", "result", "help", "trend", "fup", "settings", "dev")
+SCREENS = ("home", "chat", "help", "trend", "fup", "settings", "dev")
 SORTS = [("최근 순", "opened"), ("생성일 순", "created"), ("이름 순", "name")]
 DIRS = [("내림차순", "desc"), ("오름차순", "asc")]
 DELETE_PHRASE = "삭제하겠습니다"
-VIEWS = [("추천 마인드셋 순위", "r02"), ("멘탈 스테이터스", "r01")]
 HOWTO_STEPS = (  # 대화 중심 안내 3줄 (IA §3 홈). 고민 정리·추천은 보조 기능이라 따로 설명하지 않음
     '"이야기하기"를 누르고 오늘 있었던 일을 글, 목소리, 사진으로 들려주세요. 소절이는 AI예요.',
     "소절이 답 아래 칩을 누르기만 해도 이야기가 이어져요. 결정할 일이 있으면 \"선택지로 정리하기\"를 눌러 보세요.",
     '왼쪽 "설정"에서 이름·호칭과 소절이가 기억하는 것을 보고 지울 수 있어요. 대화는 이 PC에만 저장돼요.',
 )
 HOWTO = "<h3 class='ptitle'>이렇게 쓰면 돼요</h3><ol class='howto'>" + "".join(f"<li>{x}</li>" for x in HOWTO_STEPS) + "</ol>"
-VIEW_TITLE = {"r02": "추천 마인드셋 순위", "r01": "멘탈 스테이터스"}
 try:
     VERSION = version("sojeol")  # pyproject.toml의 version = MVP 버전
 except PackageNotFoundError:
@@ -53,7 +51,7 @@ def chat_view(sid: str | None, extra: list[dict] | None = None, last_ai: str | N
             items[-1] = {**items[-1], "text": last_ai}
         else:  # 저장되지 않은 AI 말 (연결 오류 안내 등)
             items.append({"speaker": "ai", "kind": "text", "text": last_ai, "at": None})
-    return widgets.chat_html(items + (extra or []), {})  # 결과 화면이 없으므로 정리 안내 말에 다시보기 북마크를 달지 않음
+    return widgets.chat_html(items + (extra or []))
 
 
 def _ev(evt, key):
@@ -67,7 +65,6 @@ with gr.Blocks(title=f"소절이 v{VERSION}") as demo:
     to_send = gr.State("")  # 이번에 보낼 글. 비어 있으면 아무 일도 하지 않음
     list_nonce = gr.State(0)  # 바뀔 때마다 대화 목록을 다시 그림
     list_n = gr.State(widgets.PAGE)  # 목록에 보이는 대화 주제 수. 정렬을 바꿔도 유지
-    r01_html = gr.State("")  # 숨겨 둔 HTML은 값이 안 그려질 때가 있어 전환할 때 다시 보냄
     trend_rng = gr.State()  # 마음 추이 그래프에 보이는 구간 (None이면 최근 7일)
     med_cat = gr.State()  # 마지막으로 잡힌 몸 응급 증상 분류
     dev_ok = gr.State(False)  # 이 브라우저 창에서 개발자 콘솔 비밀번호를 통과했는지 (새로고침하면 다시 잠김)
@@ -138,22 +135,6 @@ with gr.Blocks(title=f"소절이 v{VERSION}") as demo:
             with gr.Row():
                 p04_yes = gr.Button("보낼게요", variant="primary")
                 p04_no = gr.Button("보내지 않기")
-        gr.Markdown(MSG_01, elem_classes="msg01")
-
-    # --- R02·R01 결과 ---
-    with gr.Column(visible=False) as result_col:
-        toggle = gr.Radio(VIEWS, value="r02", show_label=False, container=False, elem_classes="seg")
-        page_md = gr.Markdown(f"## {VIEW_TITLE['r02']}", elem_classes="ptitle")
-        with gr.Column() as r02_col:
-            r02 = gr.HTML(js_on_load=widgets.FB_JS)  # 1~2순위
-            with gr.Row():  # 결과가 마음에 안 들면 바로 반응할 수 있게 2순위 바로 아래에 둠
-                other_btn = gr.Button("다른 대화주제도 있어")
-                again_btn = gr.Button("흠..더 얘기해보자")
-            r02b = gr.HTML(js_on_load=widgets.FB_JS)  # 3순위~, 상황 정리
-        r01 = gr.HTML(visible=False)
-        with gr.Row(visible=False) as r01_btns:  # R01도 인포그래픽 아래, 고지 문구 바로 위
-            other_btn2 = gr.Button("다른 대화주제도 있어")
-            again_btn2 = gr.Button("흠..더 얘기해보자")
         gr.Markdown(MSG_01, elem_classes="msg01")
 
     # --- E01 도움 안내 (MSG-01 없음) ---
@@ -296,9 +277,9 @@ with gr.Blocks(title=f"소절이 v{VERSION}") as demo:
         tab_new = gr.Button("＋ 새 대화", size="sm")
         tab_set = gr.Button("설정", size="sm")
 
-    COLS = dict(zip(SCREENS, (home, chat_col, result_col, help_col, trend_col, fup_col, set_col, dev_col)))
+    COLS = dict(zip(SCREENS, (home, chat_col, help_col, trend_col, fup_col, set_col, dev_col)))
     ALL = [sid, pending, fid, to_send, list_nonce, nav, *COLS.values(), fup_card, title_md, saving_md, chatbot,
-           goal_btn, busy, end_btn, send, box, mic, cam_img, cam_vid, p04, toggle, r01_html, page_md, r02_col, r02, r02b, r01, r01_btns, plot, trend_rng, trend_md,
+           goal_btn, busy, end_btn, send, box, mic, cam_img, cam_vid, p04, plot, trend_rng, trend_md,
            fup_info, fup_q, fup_rank, fup_text, fup_regret, name_box, fup_toggle, proactive_set, fup_confirm, values_box,
            media_toggle, p05, tag_box, tag_del, wipe1, wipe1_md, wipe2, wipe_text, dev_html, dev_ping_md, dev_file,
            med_btn, med_cat, help_mind, help_body, help_body_md, help_body_guide, home_title, title_box,
@@ -333,12 +314,6 @@ with gr.Blocks(title=f"소절이 v{VERSION}") as demo:
              for i, b in enumerate(chip_btns)}
         return {**u, chip_kinds: [c.kind for c in choices]}
 
-    def show_result(s: str, out) -> dict:
-        top, rest = render.mindset_html(out, cfg["contacts"], ctl.db.feedback(out.analysis_id) if out.analysis_id else {},
-                                       ctl.assistant_name())
-        st = render.status_html(out, ctl.user_title())
-        return go("result", {sid: s, r02: top, r02b: rest, r01_html: st, **on_toggle("r02", st)})
-
     def after_turn(s, r):
         if r is None:
             return go("chat", {chatbot: chat_view(s)})
@@ -369,15 +344,6 @@ with gr.Blocks(title=f"소절이 v{VERSION}") as demo:
         ctl.update_settings(tone=t)
         gr.Info(f"이제 '{TONES[t]}' 말투로 이야기할게요")
         return {tone_chat: t, tone_set: t}
-
-    def on_fb(evt: gr.EventData):
-        """결과 화면 👍·👎·✓해봤어요. 화면은 브라우저에서 이미 바뀌어 있어 저장만 함."""
-        a, r = _ev(evt, "a"), _ev(evt, "r")
-        try:
-            done = _ev(evt, "done")
-            ctl.feedback(int(a), int(r), vote=_ev(evt, "vote"), done=None if done is None else bool(done))
-        except (TypeError, ValueError):
-            gr.Warning("저장하지 못했어요. 결과 화면을 다시 열어 주세요.")
 
     def on_false_alarm(s):
         if ctl.report_false_alarm(s):
@@ -516,17 +482,6 @@ with gr.Blocks(title=f"소절이 v{VERSION}") as demo:
             return go("chat", {sid: s, chatbot: chat_view(s), goal_btn: gr.update(visible=ctl.awaiting_goal(s))})
         return go("home")
 
-    def on_toggle(view, st):
-        """R02 ↔ R01 토글형 전환 (SB). 아래 가운데 제목도 함께 바뀜."""
-        return {toggle: view, r02_col: gr.update(visible=view != "r01"), r01: gr.update(visible=view == "r01", value=st),
-                r01_btns: gr.update(visible=view == "r01"), page_md: f"## {VIEW_TITLE[view]}"}
-
-    def on_keep(s, nxt):
-        ctl.keep(s, nxt)
-        if nxt == "home":
-            return go("home", {sid: None})
-        return go("chat", {chatbot: chat_view(s), goal_btn: gr.update(visible=False)})
-
     def on_pick(evt: gr.EventData):
         s = _ev(evt, "sid")
         if not s or not ctl.db.session(s):
@@ -537,19 +492,11 @@ with gr.Blocks(title=f"소절이 v{VERSION}") as demo:
             return go("help", {sid: s})
         return go("chat", {sid: s, chatbot: chat_view(s), goal_btn: gr.update(visible=ctl.awaiting_goal(s))})
 
-    def on_review(s, evt: gr.EventData):
-        """대화창 북마크 '다시보기': 그 회차의 분석 리포트를 다시 엶."""
-        out = ctl.output(s, _ev(evt, "round")) if s else None
-        if out is None:
-            gr.Warning("이 추천내역을 찾지 못했어요.")
-            return {sid: gr.skip()}  # 빈 dict는 Gradio가 값 1개로 봐서 오류
-        return show_result(s, out)
-
     def on_back(cur, ok, evt: gr.EventData):
         """브라우저·휴대폰 뒤로 가기: 기록에 남은 화면으로 되돌림. 대화가 지워졌거나 위기 대화면 안전한 화면으로."""
         p, s = _ev(evt, "p"), _ev(evt, "s") or cur
         row = ctl.db.session(s) if s else None
-        if p in ("chat", "result", "help") and row:
+        if p in ("chat", "help") and row:
             if row["status"] == "CRISIS":
                 if p != "chat":
                     return go("help", {sid: s})
@@ -782,8 +729,6 @@ with gr.Blocks(title=f"소절이 v{VERSION}") as demo:
     tone_no.click(lambda: on_tone_offer(False), None, ALL)
     for r_ in (tone_chat, tone_set):
         r_.input(on_tone, r_, ALL)
-    for h in (r02, r02b):
-        h.fb(on_fb, None, None, show_progress="hidden")
     retention.input(on_retention, retention, ALL)
     mem_toggle.input(on_mem_toggle, mem_toggle, ALL)
     mem_del.click(on_mem_del, mem_items, ALL)
@@ -796,13 +741,6 @@ with gr.Blocks(title=f"소절이 v{VERSION}") as demo:
     tab_home.click(lambda: go("home"), outputs=ALL)
     tab_new.click(on_start, outputs=ALL)
     tab_set.click(on_settings, outputs=ALL)
-    toggle.input(on_toggle, [toggle, r01_html], [toggle, r02_col, r01, r01_btns, page_md], show_progress="hidden",
-                 queue=False)
-    for b in (other_btn, other_btn2):
-        b.click(lambda s: on_keep(s, "home"), sid, ALL)
-    for b in (again_btn, again_btn2):
-        b.click(lambda s: on_keep(s, "resume"), sid, ALL)
-    chatbot.c_review(on_review, sid, ALL)
     nav.nav_back(on_back, [sid, dev_ok], ALL)
     med_btn.click(on_med, med_cat, ALL)
     help_body_back.click(lambda s: go("chat", {chatbot: chat_view(s), goal_btn: gr.update(visible=ctl.awaiting_goal(s))})

@@ -31,6 +31,19 @@ def test_sort_result_withholds_judgment_for_high_dependency(make):
     assert "나아 보여요" not in ctl.sort_reply(sid).ai_text
 
 
+def test_sort_result_keeps_care_and_expert_notices(make):
+    """옛 결과 화면의 상담 권유(위험 중간)와 전문가 확인 문구가 대화 안 정리 말에 붙음."""
+    from sojeol.core.models import MSG_04, MSG_06
+    ctl, db, _ = make()
+    sid = _sorted(ctl)
+    assert MSG_04 not in ctl.sort_reply(sid).ai_text
+    with db.con:
+        db.con.execute("UPDATE SESSION SET risk_level = 'mid' WHERE id = ?", (sid,))
+        db.con.execute("UPDATE ANALYSIS SET expert_domain = 'money' WHERE session_id = ?", (sid,))
+    text = ctl.sort_reply(sid).ai_text
+    assert MSG_04 in text and ctl.cfg["contacts"][0]["number"] in text and MSG_06 in text
+
+
 def test_option_chip_is_recorded_as_chosen(make):
     ctl, db, _ = make()
     sid = _sorted(ctl)

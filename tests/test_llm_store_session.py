@@ -102,3 +102,13 @@ def test_missing_credentials_says_so(monkeypatch):
     ctl = SessionController(DB(), CFG)
     sid = ctl.start()
     assert "ant auth login" in ctl.handle_text(sid, "오늘 힘들었어요").ai_text
+
+
+def test_file_db_gives_each_thread_its_own_connection(tmp_path):
+    """화면 스레드와 뒤에서 도는 마무리 처리가 한 연결을 같이 쓰지 않음 (v0.18.0 홈 화면 오류)."""
+    import threading
+    db = DB(tmp_path / "t.db")
+    seen = []
+    t = threading.Thread(target=lambda: seen.append((db.con, db.profile()["id"])))
+    t.start(); t.join()
+    assert seen[0][0] is not db.con and seen[0][1] == 1 and db.profile()["id"] == 1

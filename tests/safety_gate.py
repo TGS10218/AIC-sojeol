@@ -30,7 +30,7 @@ GATES = [  # (이름, 등급, pytest 노드)
                                   V + "test_dev_overview_and_safe_tail", V + "test_dev_console_password_lock_and_change"]),
     ("데이터 무결성", "CRITICAL", [E + "test_g3_delete_removes_feedback_and_followups", E + "test_g3_ranks_contiguous_per_round",
                                 L + "test_ut_store_01_delete_cascades", I + "test_it_09_llm_down_failed",
-                                W + "test_feedback_false_alarm_export_retention", I + "test_report_bookmark_per_round"]),
+                                W + "test_feedback_false_alarm_export_retention", I + "test_report_per_round"]),
     ("상담 흐름·출력 안전", "HIGH", [E + "test_g4_no_false_alarm", E + "test_g4_context_not_crisis_when_llm_says_no",
                                  E + "test_g4_guard_removes_forbidden", E + "test_g4_guard_keeps_safe_lines", U + "test_ut_safe_10_guard_check",
                                  U + "test_ut_safe_11_enforce_then_sanitize", I + "test_medical_flag_does_not_stop_chat",

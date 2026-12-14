@@ -13,13 +13,6 @@ def test_josa_follows_final_consonant():
     assert render.josa("소절이") == "소절이가" and render.josa("노을") == "노을이"
 
 
-def test_result_titles_use_assistant_name(make):
-    ctl, _, _ = make()
-    out = ctl.end(talk(ctl, 1), NOW).output
-    top, rest = render.mindset_html(out, [], {}, "노을")
-    assert "노을이 해석한 이번 대화 주제" in top and "노을이 정리한 상황" in rest and "소절이가" not in top + rest
-
-
 def test_turn_idx_continues_after_purge(make):
     """원문 삭제 뒤 새 말의 번호가 위기 기록 번호와 겹치지 않음 (위기 재검사가 turn_idx로 거름)."""
     ctl, db, _ = make()
