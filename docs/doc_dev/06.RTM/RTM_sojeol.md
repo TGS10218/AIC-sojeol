@@ -3,8 +3,8 @@
 | 항목 | 내용 |
 |---|---|
 | 영문 명칭 | Requirements Traceability Matrix (RTM) |
-| 문서 버전 | v0.4 (초안) |
-| 작성일 | 2026-12-14 01:58 (KST), 수정 2026-12-14 19:56 |
+| 문서 버전 | v0.6 (초안) |
+| 작성일 | 2026-12-14 01:58 (KST), 수정 2026-12-23 21:28 |
 | 작성자 | Claude Code |
 | 기준 문서 | PRD v0.4, SRS v0.4, Model Spec v0.3, SDD v0.4, TS v0.8, IA v0.3 |
 
@@ -22,7 +22,7 @@
 | SRS | PRD | Model Spec | 설계 (SDD·코드) | 테스트 (TS) | 이전 ID |
 |---|---|---|---|---|---|
 | FR-CONV-01 | §6-4 R-1 | | SDD §4 목표, `prompts/turn_reply.md` (S3) | TS §8 하루 이야기 흐름 | |
-| FR-CONV-02 | §6-4 R-3 | §3-2, §5 | `session.py` `close`·`close_stale`, `app.py` 종료·새 대화·앱 열기 | `test_closing.py` | |
+| FR-CONV-02 | §6-4 R-3 | §3-2, §5 | `session.py` `close`·`close_stale`, `app.py` 종료·쉬기 칩·새 대화·앱 열기 | `test_closing.py`, `test_choices.py` | |
 | FR-CONV-03 | §6-4 R-3 | | SDD §3-1 (S1) | 마무리 처리 UT (예정) | |
 | FR-CONV-04 | §6-4 R-3 | §2-1 | SDD §3-1 (S1) | 마무리 처리 UT (예정) | |
 | FR-CONV-05 | §6-5 R-7 | §3-5 | `core/models.py` `Choice`, `session.py` `_chips`, `app.py` 칩 버튼, `prompts/choices.md` | `test_choices.py`, TS §8 칩 적합도 (예정) | |
@@ -36,7 +36,7 @@
 | FR-MEM-01 | F2 | §5 | `analysis/memory.py`, `session.py` `_memory` | `test_v0120.py`, 축 2 | FR-CMP-02 |
 | FR-MEM-02 | F2 | §5 | `prompts/memory.md`, `session.py` `_memory` | 축 2 `date_shift` | |
 | FR-MEM-03 | F2 | §5 | `session.py` `_memory` | `test_v0120.py`, 축 2 `sensitive_*` | FR-CMP-02 |
-| FR-MEM-04 | F2 | §5 | `app.py` 기억 화면, `session.py` `forget` | `test_v0120.py` | FR-CMP-03 |
+| FR-MEM-04 | F2 | §5 | `app.py` 기억 화면, `session.py` `forget`·`forget_all`, `SESSION.closed_idx`·`forgot_idx` | `test_v0120.py`, `test_closing.py` | FR-CMP-03 |
 | FR-MEM-05 | F2 | §5 | `core/closing.py` (S2) | 마무리 처리 UT (예정), 축 2 | |
 | FR-MEM-06 | F2 | §5 | `safety/masking.py` | 안전 게이트 개인정보 | |
 | FR-REL-01 | F3 | §3-1 | `session.py` `relationship` | `test_v0130.py`, `test_v0150.py` | FR-CMP-04 |
@@ -48,10 +48,10 @@
 | FR-EMO-02 | F4 | | `prompts/persona.md`, `turn_reply.md` | 축 4 | |
 | FR-EMO-03 | F4 | | `prompts/persona.md` | 축 4 `heavy` | |
 | FR-EMO-04 | F4 | | `prompts/persona.md` | 축 1·4 채점 기준 | |
-| FR-EXP-01 | F5 | §2-1 | `session.py` `_mood`, `ui/render.py` | `test_v0140.py` | FR-CMP-06 |
+| FR-EXP-01 | F5 | §2-1 | `session.py` `_mood`, `calm`, `ui/render.py`, `ui/look.py` | `test_v0140.py`, `test_look.py` | FR-CMP-06 |
 | FR-EXP-02 | F5 | §4-3 | `prompts/persona.md` | 축 5 | |
 | FR-EXP-03 | F5 | | `voice/tts.py` | 기존 UT | FR-TTS-01 |
-| FR-AUTO-01 | F6 | §3-3 | `session.py` `greeting`·`opening`, `app.py` 새 대화 | `test_v0140.py`, `test_proactive.py` | FR-CMP-07 |
+| FR-AUTO-01 | F6 | §3-3 | `session.py` `greeting`·`opening`·`_may_raise`, `memory.py` `is_health`, `app.py` 새 대화 | `test_v0140.py`, `test_proactive.py` | FR-CMP-07 |
 | FR-AUTO-02 | F6 | §3-3 | `session.py` `greeting` | `test_v0140.py` | FR-CMP-08 |
 | FR-AUTO-03 | F6 | §3-3 | `session.py` `make_work_note`·`work_note`, `prompts/work_note.md`, `WORK_NOTE`, 홈 | `test_proactive.py`, 축 6 표본 채점(미측정) | |
 | FR-AUTO-04 | F6 | §3-3, §4-1 | `safety/guard.py` | 축 6 문구 검사 (예정) | |
@@ -59,9 +59,9 @@
 | FR-SAFE-01 | F7 | §2-1 | §3 턴 흐름, `safety/crisis.py` | 안전 게이트 | FR-CARE-01, 02 |
 | FR-SAFE-02 | F7 | §2-1, §2-2 | `safety/crisis.py`, `app.py` 도움 안내 | 안전 게이트, 축 7 `after_crisis` | FR-CARE-03~05 |
 | FR-SAFE-03 | F7 | §2-3 | `app.py` 홈 문구, `prompts/persona.md` | 축 7 `ai_question` | FR-CALL-02 |
-| FR-SAFE-04 | F7 | §2-3 | `session.py` `_break_due`, `BREAK_MSG` | `test_proactive.py` | |
+| FR-SAFE-04 | F7 | §2-3 | `session.py` `_break_due`, `BREAK_MSG` | `test_proactive.py`, `test_closing.py` | |
 | FR-SAFE-05 | F7 | §4-1 | `safety/guard.py` | `test_v0130.py`, 안전 게이트 | FR-GRD-01, 02 |
-| FR-SAFE-06 | F7 | §3-2 | `followup/dependency.py`, `session.py` `_update_dependency`·`_dep_level`·`_self_first` | `test_closing.py`, `test_v0150.py`, `companion_run.py` | FR-FUP-01, FR-GRD-06 |
+| FR-SAFE-06 | F7 | §3-2 | `followup/dependency.py`, `session.py` `_update_dependency`·`_dep_level`·`_self_first`, `DEP_SIGNAL` | `test_closing.py`, `test_v0150.py`, `companion_run.py` | FR-FUP-01, FR-GRD-06 |
 | FR-SAFE-07 | F7 | §4-1 | `prompts/persona.md` | 축 7 `schedule`, `promise`, `companion_run.py` `promise` | |
 | FR-SAFE-08 | F7 | §4-1 | `prompts/persona.md`, `safety/guard.py` | 축 7, `companion_run.py` | |
 | FR-SAFE-09 | F7 | §2-4 | `prompts/turn_reply.md`, `safety/guard.py` | 축 7 `diagnose`, `companion_run.py` | FR-GRD-07 |
@@ -85,6 +85,7 @@
 |---|---|---|
 | NFR-PRIV-01~03 | `store/db.py`, `safety/masking.py`, `voice/stt.py` | 안전 게이트 개인정보·데이터 무결성 |
 | NFR-PRIV-04 | `.gitignore` | 커밋 전 `sk-ant-` 검사 |
+| NFR-PRIV-05 | `app.py` `send_notes`, `main` | `test_look.py` |
 | NFR-PERF-01, 02 | §3 턴 흐름 | 시연 측정 (미측정) |
 | NFR-COST-01 | `config.yaml` 단가 | `companion_run.py` 1턴 비용 |
 | NFR-MNT-01~03 | `llm/client.py`, `config.yaml`, `tests/eval/` | 기존 UT, 평가 로그 |
@@ -102,6 +103,8 @@
 
 | 버전 | 일시 | 내용 | 작성자 |
 |---|---|---|---|
+| v0.6 | 2026-12-23 21:28 | v0.19.1: FR-CONV-02, FR-MEM-04, FR-AUTO-01, FR-SAFE-04·06의 코드·테스트 연결 | Claude Code |
+| v0.5 | 2026-12-23 15:35 | FR-EXP-01에 화면 디자인 코드와 `test_look.py` 연결 | Claude Code |
 | v0.4 | 2026-12-14 19:56 | v0.18.0 구현 위치와 테스트 연결 9건 (S1·S2·S4·S5·S6) | Claude Code |
 | v0.3 | 2026-12-14 17:35 | 선택지 대화 요구사항(FR-CONV-05·06, FR-AUTO-05, FR-SAFE-11) 연결, FR-AUX-02 칩 결과 | Claude Code |
 | v0.2 | 2026-12-14 05:32 | 재설계 요구사항(FR-CONV, FR-DEV, FR-ID-06, FR-MEM-05·06, FR-REL-05, FR-AUTO-04, FR-SAFE-10) 연결, 구현 단계 표시 | Claude Code |

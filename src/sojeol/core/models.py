@@ -9,7 +9,7 @@ class TurnResult(BaseModel):
     medical: str | None = None  # 몸 응급 증상 키워드가 잡히면 그 분류 (도움 안내 버튼 표시)
     user_text: str  # 마스킹 후
     ai_text: str | None  # 위기 시 None
-    reply_kind: Literal["ask", "backchannel", "confirm_goal"] | None = None
+    reply_kind: Literal["ask", "backchannel", "confirm_goal", "rest"] | None = None  # rest: 쉬기 칩에 인사하고 끝냄
     goal: str | None = None
     ai_audio: str | None = None
     offer_tone: bool = False  # 이번에 말투 설정을 제안할지 (사용자 말 4개째, 한 번만)
@@ -32,12 +32,12 @@ class MemoryFact(BaseModel):
 
 
 class MemoryOut(BaseModel):
-    # 대화 마무리 처리 (FR-CONV-02, SDD §3-1)의 모델 출력. 사실 뽑기와 요약·이어짐·의존 신호를 한 번에
+    # 대화 마무리 처리 (FR-CONV-02, SDD §3-1)의 모델 출력. 사실 뽑기와 요약·의존 신호를 한 번에
     facts: list[MemoryFact] = Field(max_length=5)  # 이미 아는 사실과 겹치지 않는 새 사실만
     summary: str = Field("", max_length=80)  # 이 대화를 한 줄로 (다음 대화의 "지난 대화" 기억, 관계 집계)
     worry_topic: str | None = Field(None, max_length=20)  # 결정해야 하는 고민이 있었으면 그 주제 낱말 (같은 고민 반복 신호)
-    continued: bool = False  # 지난 대화의 이야기를 사용자가 이어 말했으면 true (관계 단계 "이어진 대화")
     reliance: bool = False  # 사람 대신 소절이에게만 기대려는 말이 있었으면 true (Model Spec §3-2 사람 관계 대체 신호)
+    health: bool = False  # 건강·위기 이야기가 있었으면 true (Model Spec §3-3: 소절이가 먼저 꺼내지 않음)
 
 
 class WorkNoteOut(BaseModel):

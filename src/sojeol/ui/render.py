@@ -121,28 +121,24 @@ def trend_html(t: dict, followup_on: bool) -> str:
 
 
 CSS = """
-.home-wrap {display:flex; flex-direction:column; align-items:center; gap:1rem; padding:2rem 0}
-.home-btn {width:220px !important; height:220px !important; min-width:220px !important; flex:none !important;
-  border-radius:50% !important; font-size:1.7rem !important; font-weight:800 !important;
-  background:#4F46E5 !important; color:#fff !important; box-shadow:0 10px 30px rgba(79,70,229,.35)}
-.src {font-size:.75rem; color:#9ca3af; margin:.4rem 0 1rem; text-align:center}
-.msg01 {font-size:.8rem; color:#6b7280; text-align:center}
+.src {font-size:.8rem; color:var(--dim); margin:.4rem 0 1rem; text-align:center}
+.msg01, .msg01 * {font-size:.8rem !important; color:var(--dim) !important; text-align:center}
 .e01, .care {background:#FDE7D9; border-radius:16px; padding:1rem}
-.e01 *, .care, .care * {color:#9A3412 !important}
-.note {opacity:.7; font-size:.85rem}
+.e01 .html-container {padding:0 !important} .e01 *, .care, .care * {color:#9A3412 !important}
+.note, .note p {color:var(--dim); font-size:.85rem}
 .bar {display:flex; align-items:center; gap:.6rem; margin:.3rem 0}
-.bar .bl {width:9rem} .bar .bt {flex:1; height:.7rem; background:#e5e7eb; border-radius:999px; overflow:hidden}
+.bar .bl {width:9rem} .bar .bt {flex:1; height:.7rem; background:var(--shelf); border-radius:999px; overflow:hidden}
 .bar .bf {display:block; height:100%} .bar .bv {width:2.5rem; text-align:right}
 """
 
 CSS += """
 .busy {display:flex; align-items:center; gap:1rem; padding:1rem 1.2rem; border-radius:12px;
-  background:#EEF2FF; border:1px solid #C7D2FE; color:#312E81}
-.busy .spin {width:2rem; height:2rem; flex:none; border-radius:50%; border:4px solid #C7D2FE;
-  border-top-color:#4F46E5; animation:spin 0.9s linear infinite}
-.busy b {display:block; font-size:1.05rem; color:#312E81 !important} .busy small {color:#4338CA !important}
+  background:var(--shelf); color:var(--cream)}
+.busy .spin {width:2rem; height:2rem; flex:none; border-radius:50%; border:4px solid var(--line);
+  border-top-color:var(--lamp); animation:spin 0.9s linear infinite}
+.busy b {display:block; font-size:1.05rem} .busy small {color:var(--dim) !important}
 .busy .steps {display:flex; gap:.4rem; margin-top:.4rem} .busy .steps i {width:1.6rem; height:.35rem;
-  border-radius:999px; background:#C7D2FE} .busy .steps i.on {background:#4F46E5}
+  border-radius:999px; background:var(--line)} .busy .steps i.on {background:var(--lamp)}
 @keyframes spin {to {transform:rotate(360deg)}}
 @media (prefers-reduced-motion: reduce) {.busy .spin {animation-duration:3s}}
 """
@@ -150,29 +146,45 @@ CSS += """
 BUSY_STEPS = ("위기 신호 다시 확인", "대화 정리 (사실·감정·쟁점·목표)", "추천 항목 만들고 순위 매기기")
 
 
-# 소절이 반응 상태 (F11 M4, FR-CMP-06): 눈·눈썹·입만 바꾸는 단순한 얼굴
+# 소절이 반응 상태 (F11 M4, FR-CMP-06): 초상의 얼굴은 그대로 두고 작업실 소품 그림과 글로 상태를 알림
 MOOD_LABEL = {"listen": "듣는 중", "curious": "궁금해요", "think": "정리 중", "worry": "걱정돼요", "glad": "반가워요"}
-_FACE = {
-    "listen": '<circle cx="14" cy="17" r="2"/><circle cx="26" cy="17" r="2"/><path d="M14 26q6 3 12 0" fill="none"/>',
-    "curious": '<circle cx="14" cy="18" r="2"/><circle cx="26" cy="18" r="2.6"/><path d="M22 11l7-2" fill="none"/>'
-               '<circle cx="20" cy="27" r="2.2" fill="none"/>',
-    "think": '<circle cx="12.5" cy="15.5" r="2"/><circle cx="24.5" cy="15.5" r="2"/><path d="M15 27h9" fill="none"/>',
-    "worry": '<circle cx="14" cy="18" r="2"/><circle cx="26" cy="18" r="2"/><path d="M10 12l6 2M30 12l-6 2M14 28q6-3 12 0" fill="none"/>',
-    "glad": '<path d="M11 18q3-4 6 0M23 18q3-4 6 0M12 24q8 7 16 0" fill="none"/>',
+_PROP = {
+    "listen": '<path d="M9 23v-4a11 11 0 0 1 22 0v4"/><rect x="7" y="22" width="6" height="9" rx="3"/><rect x="27" y="22" width="6" height="9" rx="3"/>',  # 헤드폰
+    "curious": '<path d="M15 15a5 5 0 1 1 7 5c-1.5.7-2 1.6-2 3"/><path d="M20 28.5v.1"/>',  # 물음표
+    "think": '<path d="M11 29l2-6 12-12 4 4-12 12z"/>',  # 연필
+    "worry": '<path d="M10 17h16v6a7 7 0 0 1-7 7h-2a7 7 0 0 1-7-7zM26 19h2a3 3 0 0 1 0 6h-2.5M15 13v-3M21 13v-3"/>',  # 따뜻한 머그
+    "glad": '<path d="M16 27V13l12-3v14"/><circle cx="13" cy="27" r="3"/><circle cx="25" cy="24" r="3"/>',  # 음표
 }
 
 
-def _face_svg(mood: str, name: str) -> str:
-    return (f'<svg viewBox="0 0 40 40" role="img" aria-label="{e(name)} 표정: {MOOD_LABEL[mood]}">'
-            '<circle cx="20" cy="20" r="18" fill="#EEF2FF" stroke="#4F46E5" stroke-width="2"/>'
-            f'<g fill="#312E81" stroke="#312E81" stroke-width="2" stroke-linecap="round">{_FACE[mood]}</g></svg>')
-
-
-def face_html(mood: str | None, name: str) -> str:
-    """대화 화면 반응 상태. None(위기 이력 대화)이면 표정을 그리지 않음 (Model Spec §9-2)."""
-    if mood not in _FACE:
+def face_html(mood: str | None, name: str, portrait: bool = True) -> str:
+    """대화 머리의 초상과 반응 상태. None(위기 이력 대화)이면 그리지 않음 (Model Spec §9-2). 의존 높음이면 초상 없이 상태만."""
+    if mood not in _PROP:
         return ""
-    return f'<div class="face">{_face_svg(mood, name)}<span>{e(name)} · {MOOD_LABEL[mood]}</span></div>'
+    svg = (f'<svg viewBox="0 0 40 40" role="img" aria-label="{e(name)} 상태: {MOOD_LABEL[mood]}">'
+           '<circle cx="20" cy="20" r="19" fill="var(--night)" stroke="var(--celadon)" stroke-width="2"/>'
+           f'<g fill="none" stroke="var(--celadon)" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">{_PROP[mood]}</g></svg>')
+    return f'<span class="por">{svg}</span>' if portrait else svg
+
+
+def head_html(name: str, mood: str | None = None, portrait: bool = True) -> str:
+    """대화 머리: 초상, "AI 이름"(AI 표식 상시, FR-SAFE-03), 상태 글. 위기 이력 대화는 이름만."""
+    label = f"<small>{MOOD_LABEL[mood]}</small>" if mood in _PROP else ""
+    return f'<div class="face">{face_html(mood, name, portrait)}<div><h2>AI {e(name)}</h2>{label}</div></div>'
+
+
+def studio_html(calm: bool) -> str:
+    """홈 첫머리 그림. calm(의존 높음·최근 위기 이력)이면 사람이 없는 창가만 작게."""
+    if calm:
+        return '<div class="studio calm" role="img" aria-label="밤 작업실 창가 그림"></div>'
+    return ('<div class="studio" role="img" aria-label="밤 작업실에서 악보를 쓰는 소절이. AI 캐릭터 그림"><span class="tag" aria-hidden="true">'
+            'AI 캐릭터</span></div>')
+
+
+def note_html(n: dict | None, name: str) -> str:
+    """소절이 작업 노트 (FR-AUTO-03): 오늘 만든 한 소절을 악보 종이에."""
+    return (f'<div class="paper"><p class="line">{e(n["line"])}</p><small>{e(name)} 작업 노트 · 오늘의 한 소절 〈{e(n["title"])}〉</small></div>'
+            if n else "")
 
 
 def busy_html(step: str, sec: int) -> str:
@@ -192,7 +204,7 @@ CSS += """
 .sbtn {justify-content:flex-start !important; text-align:left !important; overflow:hidden; white-space:nowrap;
   text-overflow:ellipsis; display:block !important}
 .sdots {font-weight:800 !important; padding:0 !important}
-.smenu {border:1px solid #C7D2FE !important; border-radius:10px !important; padding:.5rem !important;
+.smenu {border:1px solid var(--edge) !important; border-radius:10px !important; padding:.5rem !important;
   box-shadow:0 6px 18px rgba(0,0,0,.25); margin:2px 0 6px 0 !important}
 .ver {margin-top:1rem; opacity:.75}
 """
@@ -222,23 +234,24 @@ CSS += """
 .dev .kpi b {display:block; font-size:1.2rem} .dev .ok {color:#14B8A6} .dev .bad {color:#F87171}
 .dev pre {max-height:260px; overflow:auto; font-size:.75rem; background:var(--block-background-fill); padding:.6rem; border-radius:8px}
 .devlink {background:none !important; border:none !important; box-shadow:none !important; font-size:.75rem !important;
-  opacity:.6; text-decoration:underline; justify-content:flex-start !important; padding:0 !important; min-height:0 !important}
+  opacity:.85; text-decoration:underline; justify-content:flex-start !important; padding:0 !important; min-height:0 !important}
 """
 
 # MVP v0.7.0: 대화 주제 해석, 점수 옆 표기, 왜 이 순위, 피드백 버튼, 주간 요약, 연락처 버튼, 하단 탭
 CSS += """
-.bar .bl {width:11rem} .bar .pt {color:#4F46E5; margin-left:.2rem; white-space:nowrap}
+.bar .bl {width:11rem} .bar .pt {color:var(--lamp); margin-left:.2rem; white-space:nowrap}
 .bar .bdt {display:flex; flex-direction:column; gap:.1rem} .bar .bdt .talk {font-size:.85rem; opacity:1; color:var(--body-text-color)}
-.week {border:1px solid #C7D2FE; border-radius:14px; padding:.7rem 1rem; margin:.3rem 0 .6rem}
+.week {border:1px solid var(--line); border-radius:14px; padding:.7rem 1rem; margin:.3rem 0 .6rem}
 .week .wk {display:flex; flex-wrap:wrap; gap:.4rem 1.2rem; margin-top:.3rem; font-size:.9rem}
 .t01 ul.done {padding-left:1rem} .t01 ul.done small {opacity:.6}
 .tel {display:flex; flex-direction:column; gap:.5rem; margin:.6rem 0}
-.tel a {display:flex; align-items:center; gap:.8rem; padding:.8rem 1rem; border-radius:14px; text-decoration:none !important;
-  background:#4F46E5; color:#fff !important; font-size:1.05rem} .tel a b {font-size:1.6rem; min-width:5.5rem}
+.tel a {display:flex; flex-wrap:wrap; align-items:center; gap:.1rem .8rem; padding:.8rem 1rem; border-radius:14px; text-decoration:none !important;
+  background:var(--paper); font-size:1.05rem} .tel a b {font-size:1.6rem; min-width:8.6rem; text-align:left} .tel a span {flex:1 1 13rem}
+.tel a, .tel a * {color:var(--ink) !important}
 .eg section {border:1px solid var(--border-color-primary); border-radius:14px; padding:.8rem 1rem; margin:.6rem 0}
-.eg h3 {margin:0 0 .3rem; color:#B91C1C} .eg h4 {margin:.6rem 0 .2rem} .eg ul {margin:.2rem 0; padding-left:1.2rem}
+.eg h3 {margin:0 0 .3rem; color:#FFB4A6} .eg h4 {margin:.6rem 0 .2rem} .eg ul {margin:.2rem 0; padding-left:1.2rem}
 .eg li {margin:.2rem 0; line-height:1.55} .eg .src {font-size:.8rem; opacity:.8}
-.tel a.red {background:#B91C1C} .tel a span {text-align:left} .tel small {opacity:.85}
+.tel a.red {background:#B91C1C} .tel a.red, .tel a.red * {color:#fff !important} .tel a span {text-align:left} .tel small {font-size:.9rem}
 .tabbar {display:none !important}
 @media (max-width: 768px) {
   .tabbar {display:flex !important; position:fixed; left:0; right:0; bottom:0; z-index:50; gap:0 !important;
@@ -250,18 +263,15 @@ CSS += """
   .chead {flex-wrap:nowrap !important; align-items:center} .chead > * {min-width:0 !important}
   .chead .ptitle {flex:1 1 auto !important} .chead button {flex:0 0 auto !important; width:auto !important; padding:.3rem .9rem !important}
   .chead .note:empty, .chead .note:has(> div:empty) {display:none}
-  .cw .cs {height:calc(100dvh - 320px); min-height:300px; padding:.6rem}
+  .chead {padding-left:.5rem}
+  .cw .cs {height:calc(100dvh - 305px); min-height:220px; padding:.6rem}
+  .studio {aspect-ratio:1/1; max-height:52dvh; border-radius:14px 14px 0 0; background-position:52% 30%} .studio.calm {aspect-ratio:16/9; max-height:28dvh}
+  .paper .line {font-size:1.15rem} .hello h1 {font-size:1.7rem} .gradio-container main {padding-top:.5rem !important}
   .cw .m {max-width:92%}
 }
 .cw .m .bub {word-break:keep-all; overflow-wrap:anywhere}
 .offline {position:fixed; top:0; left:0; right:0; z-index:100; background:#F59E0B; color:#111; text-align:center;
   padding:.4rem; font-size:.9rem}
-.face {display:flex; align-items:center; gap:.5rem; font-size:.85rem; opacity:.85}
-.face svg {width:36px; height:36px; flex:none}
-.greet {display:flex; align-items:flex-start; gap:.6rem; margin:.6rem auto; max-width:520px}
-.greet svg {width:48px; height:48px; flex:none}
-.greet .bub {background:var(--background-fill-secondary); border:1px solid var(--border-color-primary);
-  border-radius:0 1rem 1rem 1rem; padding:.7rem .9rem; word-break:keep-all}
 """
 
 

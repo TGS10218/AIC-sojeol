@@ -237,3 +237,6 @@ docs/export/*
 docs/ref/*.mhtml
 docs/ref/*나무위키*
 docs/ref/career_*
+
+# 다른 사람의 의상 사진 (캐릭터 참고용)
+/docs/ref/cha/ref_img/

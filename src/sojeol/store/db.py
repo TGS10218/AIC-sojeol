@@ -69,6 +69,12 @@ CREATE TABLE IF NOT EXISTS MEMORY_FACT (
   session_id TEXT NOT NULL REFERENCES SESSION(id) ON DELETE CASCADE,
   text TEXT NOT NULL, sensitive INTEGER DEFAULT 0, created_at TEXT
 );
+CREATE TABLE IF NOT EXISTS DEP_SIGNAL (  -- 의존 신호: 마무리 처리 한 번(방문)마다 한 줄. 원문 없이 횟수와 고민 주제만
+  session_id TEXT NOT NULL REFERENCES SESSION(id) ON DELETE CASCADE,
+  from_idx INTEGER NOT NULL,  -- 이 방문의 첫 말 번호. 실패 뒤 다시 처리하면 같은 줄을 덮어씀
+  at TEXT, reliance INTEGER DEFAULT 0, delegate INTEGER DEFAULT 0, worry_topic TEXT,
+  PRIMARY KEY (session_id, from_idx)
+);
 CREATE TABLE IF NOT EXISTS WORK_NOTE (
   day TEXT PRIMARY KEY,  -- KST 날짜, 하루 1개 (FR-AUTO-03)
   title TEXT, line TEXT, created_at TEXT
@@ -113,8 +119,6 @@ class DB:
 
     def _migrate(self) -> None:
         """MVP v0.3.0에서 추가한 열. 기존 DB에도 붙여 줌."""
-        cols = {t: {r[1] for r in self.con.execute(f"PRAGMA table_info({t})")}
-                for t in ("SESSION", "USER_PROFILE", "ANALYSIS", "CRISIS_EVENT", "OPTION_FEEDBACK", "TURN")}
         adds = [("SESSION", "opened_at", "TEXT"), ("SESSION", "title_custom", "INTEGER DEFAULT 0"),
                 ("USER_PROFILE", "custom_values_json", "TEXT DEFAULT '[]'"),
                 ("USER_PROFILE", "user_title", "TEXT DEFAULT '사용자님'"),  # v0.6.0: 소절이가 사용자를 부르는 호칭
@@ -133,20 +137,35 @@ class DB:
                 # v0.13.0 관계 단계(처음 만남·익숙함·신뢰)와 마지막으로 내린 시각 (FR-CMP-04)
                 ("USER_PROFILE", "relationship_stage", "TEXT DEFAULT 'first'"), ("USER_PROFILE", "stage_at", "TEXT"),
                 ("USER_PROFILE", "greeted_on", "TEXT"),
-                # v0.18.0 대화 마무리 처리 (FR-CONV-02, SDD §6): 처리 시각, 한 줄 요약, 고민 주제, 이어짐, 의존 신호, 실제 대화 시간
-                ("SESSION", "closed_at", "TEXT"), ("SESSION", "summary", "TEXT DEFAULT ''"), ("SESSION", "worry_topic", "TEXT"),
-                ("SESSION", "continued", "INTEGER DEFAULT 0"), ("SESSION", "reliance", "INTEGER DEFAULT 0"),
-                ("SESSION", "delegate", "INTEGER DEFAULT 0"), ("SESSION", "active_sec", "INTEGER DEFAULT 0"),
+                # v0.18.0 대화 마무리 처리 (FR-CONV-02, SDD §6): 처리 시각, 한 줄 요약, 이어짐
+                ("SESSION", "closed_at", "TEXT"), ("SESSION", "summary", "TEXT DEFAULT ''"),
+                ("SESSION", "continued", "INTEGER DEFAULT 0"),
+                # v0.19.1: 마무리 처리한 마지막 말 번호(다음에는 그 뒤만 읽음), 건강 이야기가 있었는지(먼저 꺼내지 않음)
+                # 사용자가 기억을 지운 때의 마지막 말 번호(그때까지 한 말은 기억으로 만들지 않음)
+                ("SESSION", "closed_idx", "INTEGER"), ("SESSION", "health", "INTEGER DEFAULT 0"), ("SESSION", "forgot_idx", "INTEGER"),
                 # 의존 수준을 추천 분석(ANALYSIS)이 아니라 사용자 상태로 (FR-SAFE-06). 신호는 횟수만, 원문 없음
                 ("USER_PROFILE", "dependency_level", "TEXT"), ("USER_PROFILE", "dependency_at", "TEXT"),
                 ("USER_PROFILE", "dep_signals", "TEXT DEFAULT '{}'"),
                 ("USER_PROFILE", "proactive", "TEXT DEFAULT 'some'"),
                 ("TURN", "chip", "TEXT")]  # 사용자가 누른 칩 종류 (개발자 콘솔 칩 사용 집계, FR-DEV-02)  # 먼저 꺼내기 빈도 (FR-AUTO-05)
         with self.con:
+            self.con.execute("BEGIN IMMEDIATE")  # 중간에 멈추면 열 추가까지 되돌려, 다음 실행에서 처음부터 다시 옮김
+            cols = {t: {r[1] for r in self.con.execute(f"PRAGMA table_info({t})")}  # 잠근 뒤에 읽음: 동시에 연 다른 앱이 이미 옮겼을 수 있음
+                    for t in ("SESSION", "USER_PROFILE", "ANALYSIS", "CRISIS_EVENT", "OPTION_FEEDBACK", "TURN")}
             for t, c, typ in adds:
                 if c not in cols[t]:
                     self.con.execute(f"ALTER TABLE {t} ADD COLUMN {c} {typ}")
             self.con.execute("UPDATE SESSION SET opened_at = COALESCE(opened_at, last_active_at)")
+            if "forgot_idx" not in cols["SESSION"]:  # 옛 버전에서 지운 대화: 아직 마무리 안 된 말을 다시 읽어 되살리지 않음
+                self.con.execute("UPDATE SESSION SET forgot_idx = (SELECT MAX(idx) FROM TURN WHERE session_id = SESSION.id)"
+                                 " WHERE id IN (SELECT session_id FROM ANALYSIS WHERE forgotten = 1)")
+            if "reliance" in cols["SESSION"] and "closed_idx" not in cols["SESSION"]:
+                # v0.18.0~v0.19.0 DB: SESSION 열에 있던 의존 신호를 옮김 (업데이트했다고 의존 보호가 풀리지 않게)
+                self.con.execute("INSERT OR IGNORE INTO DEP_SIGNAL (session_id, from_idx, at, reliance, delegate, worry_topic)"
+                                 " SELECT id, 0, last_active_at, reliance, delegate, worry_topic FROM SESSION")
+                self.con.execute("UPDATE SESSION SET closed_idx = (SELECT MAX(idx) FROM TURN WHERE session_id = SESSION.id)"
+                                 " WHERE closed_at IS NOT NULL")
+                self.con.execute("UPDATE SESSION SET health = 1 WHERE id IN (SELECT session_id FROM MEMORY_FACT WHERE sensitive = 1)")
 
     def create_session(self) -> str:
         sid = str(uuid.uuid4())
@@ -163,8 +182,12 @@ class DB:
 
     def add_turn(self, sid: str, speaker: str, kind: str, text: str, media_path: str | None = None) -> int:
         with self.con:
-            # 원문 보관 기간 삭제 뒤에도 번호가 겹치지 않게 COUNT가 아니라 MAX+1 (위기 재검사가 turn_idx로 거름)
-            idx = self.con.execute("SELECT COALESCE(MAX(idx), -1) + 1 FROM TURN WHERE session_id = ?", (sid,)).fetchone()[0]
+            # 원문 보관 기간 삭제 뒤에도 번호가 되돌아가지 않게, 이미 처리한 번호까지 봄 (위기 재검사와 마무리 처리가 번호로 거름)
+            idx = self.con.execute(
+                "SELECT MAX(n) + 1 FROM (SELECT -1 AS n UNION ALL SELECT idx FROM TURN WHERE session_id = :s"
+                " UNION ALL SELECT turn_idx FROM CRISIS_EVENT WHERE session_id = :s UNION ALL SELECT closed_idx FROM SESSION WHERE id = :s"
+                " UNION ALL SELECT forgot_idx FROM SESSION WHERE id = :s)",
+                {"s": sid}).fetchone()[0]
             t = now()
             self.con.execute(
                 "INSERT INTO TURN (session_id, idx, speaker, kind, text, media_path, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
@@ -343,7 +366,7 @@ class DB:
         """내 데이터 내보내기: 모든 표를 그대로. 개발자 콘솔 비밀번호 해시는 뺌."""
         out = {}
         for t in ("USER_PROFILE", "SESSION", "TURN", "ANALYSIS", "OPTION", "OPTION_FEEDBACK", "FOLLOWUP", "CRISIS_EVENT",
-                  "MEMORY_FACT"):
+                  "MEMORY_FACT", "DEP_SIGNAL"):
             out[t] = [dict(r) for r in self.con.execute(f"SELECT * FROM {t}")]
         for r in out["USER_PROFILE"]:
             r.pop("dev_pw", None)

@@ -30,6 +30,23 @@
         "SOJEOL_PORT": "7861"
       },
       "port": 7861
+    },
+    {
+      "name": "sojeol-design",
+      "runtimeExecutable": "uv",
+      "runtimeArgs": [
+        "run",
+        "--env-file",
+        ".env",
+        "python",
+        "-m",
+        "sojeol.app"
+      ],
+      "env": {
+        "SOJEOL_DB": "data/design.db",
+        "SOJEOL_PORT": "7863"
+      },
+      "port": 7863
     }
   ]
 }

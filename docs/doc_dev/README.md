@@ -4,9 +4,9 @@
 
 | 항목 | 내용 |
 |---|---|
-| 문서 버전 | v0.2 |
-| 작성일 | 2026-12-14 01:57 (KST), 수정 2026-12-14 05:33 |
-| 기준 코드 | v0.17.0 |
+| 문서 버전 | v0.4 |
+| 작성일 | 2026-12-14 01:57 (KST), 수정 2026-12-23 21:28 |
+| 기준 코드 | v0.19.1 |
 
 ---
 
@@ -21,6 +21,7 @@
 | 테스트 | TS 테스트·평가 명세서: 단위·게이트·8개 평가 축·인수 기준 | Test Specification | [TS](05.TS/TS_sojeol.md) | |
 | 추적 | RTM 요구사항 추적표: SRS ↔ PRD·Model Spec·SDD·TS | Requirements Traceability Matrix | [RTM](06.RTM/RTM_sojeol.md) | 전 단계 |
 | 설계 | IA 정보 구조·화면 흐름: 지금 화면, 대화 중심 목표 구조, 대화가 끝나는 경로 | Information Architecture | [IA](07.IA/IA_sojeol.md) | SDD §9 S4 화면 점검 |
+| 설계 | DESIGN 화면 디자인 기준: 캐릭터 그림 쓰는 법, 색, 글꼴, 상태별로 빼는 것 | Visual Design Guide | [DESIGN](08.DESIGN/DESIGN_sojeol.md) | `tests/test_look.py` |
 
 ```mermaid
 flowchart LR
@@ -84,5 +85,7 @@ flowchart LR
 
 | 버전 | 일시 | 내용 | 작성자 |
 |---|---|---|---|
+| v0.4 | 2026-12-23 21:28 | v0.19.1 결함 수정을 SRS, Model Spec, SDD, TS, RTM, IA에 반영 | Claude Code |
+| v0.3 | 2026-12-23 15:35 | DESIGN 신설 (확정 캐릭터 그림에 맞춘 화면 디자인) | Claude Code |
 | v0.2 | 2026-12-14 05:33 | IA 신설(대화 중심 재설계), 재설계 문서 위치와 사례 노트 안내, SB는 IA로 대신 | Claude Code |
 | v0.1 | 2026-12-14 01:57 | 소절이 문서 체계로 새로 작성. IA·SB·SA·UAT는 생략하거나 합침 | Claude Code |

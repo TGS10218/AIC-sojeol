@@ -87,9 +87,26 @@ def _md(text: str) -> str:
     return re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", e(text)).replace("\n", "<br>")
 
 
-def chat_html(items: list[dict]) -> str:
-    """items: speaker(user|ai), kind, text, at(UTC ISO, 없으면 지금)."""
+# 답 끝에 따옴표로 붙은 가사 한 줄 (persona.md 말투). Gemma는 작은따옴표를 씀.
+# shortcut: 낱말로만 가려 조언 문장을 잘못 잡을 수 있음, 가사 출력 칸(FR-EXP-02)을 채택하면 그 칸으로 바꿈
+_LYRIC = re.compile(r"""^(.*[.?!~…\n])\s*["“'‘]([^"“”'‘’\n]{4,40})["”'’]\s*$""", re.S)
+_WORDING = re.compile(r"말해|말씀해|말하|적어|보내|물어|답장|이렇게|문장|한마디")  # 할 말을 알려 주는 답은 가사가 아님 (FR-EMO-03)
+
+
+def _bubble(text: str, lyric: bool, said: str = "") -> str:
+    """소절이의 답 끝 가사 한 줄을 악보 종이 조각으로 떼어 보여 줌. 저장된 글은 그대로. said: 사용자가 한 말 (되풀이한 인용은 가사가 아님)."""
+    m = _LYRIC.match(text) if lyric else None
+    m = m if m and not _WORDING.search(m[1]) and m[2].strip(" .?!~…") not in said else None
+    return f"{_md(m[1].strip())}<div class='lyric'>{_md(m[2])}</div>" if m else _md(text)
+
+
+WRITING = "<span class='wave' aria-hidden='true'><i></i><i></i><i></i><i></i><i></i></span> 답을 쓰는 중이에요"
+
+
+def chat_html(items: list[dict], plain: bool = False) -> str:
+    """items: speaker(user|ai), kind, text, at(UTC ISO, 없으면 지금). plain: 위기 이력·의존 높음이면 초상과 가사 장식을 뺌."""
     msgs, day = [], None
+    said = "\n".join(m["text"] or "" for m in items if m["speaker"] == "user")
     for i, m in enumerate(items):
         t = _kst(m.get("at"))
         if t.date() != day:
@@ -97,10 +114,12 @@ def chat_html(items: list[dict]) -> str:
             msgs.append(f"<div class='dsep'><span>{t.year}년 {t.month}월 {t.day}일 ({WEEK[t.weekday()]})</span></div>")
         who = "me" if m["speaker"] == "user" else "ai"
         kind = m.get("kind") or ""
-        body = "<span class='dots'><i></i><i></i><i></i></span>" if kind == "typing" else _md(m["text"])
+        body = WRITING if kind == "typing" else _bubble(m["text"], who == "ai" and not plain, said)
         msgs.append(f"<div class='m {who} {e(kind)}' id='m{i}'><div class='bub'>{body}</div>"
                     f"<div class='tm'>{'' if kind == 'typing' else f'{t:%H:%M}'}</div></div>")
-    return f"<div class='cw'><div class='cs'>{''.join(msgs)}</div></div>"
+    if items and all(m.get("kind") == "intro" for m in items):  # 아직 아무 말도 없는 새 대화
+        msgs.append(f"<div class='empty'><div class='{'' if plain else 'paper'}'><p>편한 말부터 적어 주세요.<br>한 줄이어도 괜찮아요.</p></div></div>")
+    return f"<div class='cw'><div class='cs' role='log' aria-label='대화 내용' tabindex='0'>{''.join(msgs)}</div></div>"
 
 
 CHAT_JS = """
@@ -153,47 +172,60 @@ const offline = () => { if (bar()) return; const d = document.createElement('div
 window.addEventListener('offline', offline);
 window.addEventListener('online', () => { const b = bar(); if (b) b.remove(); });
 if (!navigator.onLine) offline();
+// Gradio 실행 기록: 예전 버전에서 브라우저에 쌓인 대화 화면을 지움 (앱의 삭제·보관 기간이 닿지 않던 곳)
+Object.keys(localStorage).filter((k) => k.startsWith('gradio:run-history')).forEach((k) => localStorage.removeItem(k));
 """
 
 CSS = """
 .navh {display:none !important}
 .tl {display:flex; flex-direction:column; gap:4px}
 .tl-empty {opacity:.7; font-size:.85rem}
-.tl button {font:inherit; cursor:pointer; border-radius:8px; border:1px solid var(--border-color-primary);
-  background:var(--button-secondary-background-fill); color:var(--body-text-color); padding:.35rem .6rem}
-.tl button:hover {filter:brightness(1.15)}
+.tl button {font:inherit; cursor:pointer; border-radius:10px; border:1px solid transparent; min-height:44px;
+  background:transparent; color:var(--body-text-color); padding:.35rem .6rem}
+.tl button:hover {background:var(--shelf)} .ti.cur .topen:hover {background:var(--lamp-hi)}
 .trow {display:flex; gap:4px}
 .topen {flex:1; min-width:0; display:flex; flex-direction:column; align-items:flex-start; text-align:left}
 .topen .tt {width:100%; overflow:hidden; white-space:nowrap; text-overflow:ellipsis}
-.topen small {opacity:.6; font-size:.72rem}
-.ti.cur .topen {background:#4F46E5; color:#fff; border-color:#4F46E5}
+.topen small {opacity:.8; font-size:.78rem}
+.tl .ti.cur .topen {background:var(--lamp)} .tl .ti.cur .topen * {color:var(--lamp-ink)} .ti.cur .topen small {opacity:.85}
 .tdots {width:34px; font-weight:800; padding:0 !important}
-.tmenu {border:1px solid #C7D2FE; border-radius:10px; padding:.5rem; margin:2px 0 6px;
+.tmenu {border:1px solid var(--edge); background:var(--shelf); border-radius:10px; padding:.5rem; margin:2px 0 6px;
   box-shadow:0 6px 18px rgba(0,0,0,.25); display:flex; flex-direction:column; gap:.4rem}
 .tmenu[hidden], .tmenu [hidden] {display:none !important}
 .tacts, .tbtns {display:flex; gap:4px} .tacts button, .tbtns button {flex:1; font-size:.85rem}
-.trm, .tyes {background:#B91C1C !important; color:#fff !important; border-color:#B91C1C !important}
+.trm, .tyes {background:var(--danger) !important; color:#fff !important}
+.tedit, .tno {background:var(--line) !important}
 .tren {display:flex; flex-direction:column; gap:4px}
 .tren input {width:100%; box-sizing:border-box; padding:.4rem .5rem; border-radius:8px;
   border:1px solid var(--border-color-primary); background:var(--input-background-fill); color:var(--body-text-color)}
-.tsave {background:#4F46E5 !important; color:#fff !important; border-color:#4F46E5 !important; font-weight:700}
+.tsave {background:var(--lamp) !important; color:var(--lamp-ink) !important; font-weight:700}
 .tdq p {margin:0; font-size:.85rem}
 .tmore {margin-top:4px; font-size:.85rem; opacity:.9}
 
-.cw {position:relative; border:1px solid var(--border-color-primary); border-radius:12px; overflow:hidden}
-.cs {height:440px; overflow-y:auto; padding:.8rem 1rem; display:flex; flex-direction:column; gap:.2rem}
-.dsep {display:flex; align-items:center; gap:.6rem; margin:.8rem 0 .4rem; font-size:.78rem; opacity:.75}
+.cw {position:relative; border-radius:16px; overflow:hidden; background:var(--room)}
+.cs:focus-visible {outline-offset:-3px !important} .lyric * {color:var(--ink) !important}
+.cs {height:calc(100dvh - 275px); min-height:260px; overflow-y:auto; padding:.8rem 1rem; display:flex; flex-direction:column; gap:.2rem}
+.dsep {display:flex; align-items:center; gap:.6rem; margin:.6rem 0 .4rem; font-size:.8rem; color:var(--dim)}
 .dsep::before, .dsep::after {content:''; flex:1; border-top:1px solid var(--border-color-primary)}
-.dsep span {padding:.15rem .7rem; border-radius:999px; background:var(--block-background-fill)}
+.dsep span {padding:.15rem .7rem}
 .m {display:flex; align-items:flex-end; gap:.35rem; max-width:82%; margin:.15rem 0}
 .m.me {align-self:flex-end; flex-direction:row-reverse}
 .m .bub {padding:.55rem .8rem; border-radius:14px; line-height:1.55; word-break:break-word;
-  background:var(--block-background-fill); border:1px solid var(--border-color-primary)}
-.m.me .bub {background:#4F46E5; color:#fff; border-color:#4F46E5}
-.m.report .bub {border:2px solid #14B8A6; font-weight:600}
-.m .tm {font-size:.7rem; opacity:.6; white-space:nowrap; padding-bottom:.15rem}
-.dots i {display:inline-block; width:.4rem; height:.4rem; margin:0 .1rem; border-radius:50%; background:currentColor;
-  opacity:.4; animation:blink 1.2s infinite} .dots i:nth-child(2) {animation-delay:.2s} .dots i:nth-child(3) {animation-delay:.4s}
-@keyframes blink {50% {opacity:1}}
-@media (prefers-reduced-motion: reduce) {.dots i {animation:none}}
+  background:var(--shelf); border-bottom-left-radius:4px}
+.m.me .bub {background:var(--jade); color:var(--cream); border-radius:14px 14px 4px 14px}
+.m.report .bub {outline:2px solid var(--celadon); font-weight:600}
+.m.intro {max-width:100%; align-self:center} .m.intro .tm {display:none}
+.m.intro .bub {background:none; padding:.1rem .6rem .5rem; font-size:.82rem; line-height:1.5; color:var(--dim); text-align:center}
+.lyric {margin:.7rem -.2rem .1rem; padding:.85rem 1rem .75rem; border-radius:4px; color:var(--ink); font-family:var(--serif); font-weight:700;
+  font-size:1.08rem; text-align:center; word-break:keep-all;
+  background:linear-gradient(var(--paper-line),var(--paper-line)) 0 5px/100% 1px no-repeat, linear-gradient(var(--paper-line),var(--paper-line)) 0 calc(100% - 5px)/100% 1px no-repeat, var(--paper)}
+.empty {flex:1; display:flex; align-items:center; justify-content:center; text-align:center; line-height:1.6}
+.empty .paper {margin:0; width:min(340px, 100%); padding-bottom:1.3rem}
+.m .tm {font-size:.75rem; color:var(--dim); white-space:nowrap; padding-bottom:.15rem}
+.m.typing .bub {color:var(--dim)}
+.wave {display:inline-flex; align-items:center; gap:3px; height:1rem; margin-right:.45rem; vertical-align:-.15rem}
+.wave i {width:3px; height:100%; border-radius:2px; background:var(--celadon); transform:scaleY(.3); animation:wave 1.1s ease-in-out infinite}
+.wave i:nth-child(2) {animation-delay:.12s} .wave i:nth-child(3) {animation-delay:.24s} .wave i:nth-child(4) {animation-delay:.36s} .wave i:nth-child(5) {animation-delay:.48s}
+@keyframes wave {50% {transform:scaleY(1)}}
+@media (prefers-reduced-motion: reduce) {.wave i {animation:none; transform:scaleY(.6)}}
 """

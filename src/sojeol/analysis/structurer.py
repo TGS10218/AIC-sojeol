@@ -44,10 +44,11 @@ def reply(turns: list[tuple[str, str]], assistant_name: str, model: str,
     if images:
         system += "\n\n이번 턴에 사진이 있으면 image_caption에 사진 내용을 1~2문장으로 설명합니다."
     out = llm.complete_json(system=system, messages=messages, schema=TurnReplyOut, model=model)
-    out.reply = trim_opener(out.reply, user_title)
+    out.reply = trim_opener(_KINDS.sub("", out.reply) or out.reply, user_title)
     return out
 
 
+_KINDS = re.compile(r"\s*\[\s*(?:continue|together|sort|rest)(?:\s*,\s*(?:continue|together|sort|rest))*\s*\]\s*$")  # Gemma가 답 끝에 흘린 칩 종류
 _CONSOLE = re.compile(r"^[^.!?]*(셨겠어요|으셨겠네요|하셨겠네요|셨겠네요|셨을 거예요|겠어요)[.!]\s+")
 
 
