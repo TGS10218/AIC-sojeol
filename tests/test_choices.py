@@ -77,7 +77,7 @@ def test_sort_branch_uses_worry_prompt(make, monkeypatch):
 
 def test_chip_kinds_not_in_reply(monkeypatch):  # Gemma 실측 (2026-12-23): 답 끝에 칩 종류 이름이 글자로 나옴
     monkeypatch.setattr(structurer.llm, "complete_json",
-                        lambda **kw: TurnReplyOut(reply="더 알려 주실래요? [continue, together, sort]", kind="ask", goal=None, image_caption=None))
+                        lambda **kw: TurnReplyOut(reply="더 알려 주실래요? [continue, together, sort]", kind="ask", goal=None, image_caption=None, mood="curious"))
     assert structurer.reply([("user", "휴가 얘기를 어떻게 꺼내죠")], "소절이", "m").reply == "더 알려 주실래요?"
 
 

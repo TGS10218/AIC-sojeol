@@ -90,6 +90,36 @@ def test_screens_follow_calm(make, monkeypatch):  # 부품이 아니라 화면 �
         assert set(app.go(name)) <= set(app.ALL)
 
 
+def test_face_changes_with_the_talk(make, monkeypatch):
+    """답이 오면 소절이의 얼굴이 그 답의 표정으로 바뀌고, 사용자가 말하는 동안에는 듣는 얼굴. 의존 높음·위기 기록이면 얼굴이 없음."""
+    ctl, db, fake = make()
+    monkeypatch.setattr(app, "ctl", ctl)
+    s = ctl.start()
+
+    def answered(mood):
+        fake.mood = mood
+        return app.show(app.on_reply(s, "오늘 있었던 일이에요"), s, "chat")[app.studio]
+    assert "face-smile" in answered("smile") and "웃는" in answered("smile")
+    assert "face-worry" in answered("worry") and "class=\"face" not in answered("listen")  # 원래 그림이 듣는 얼굴
+    assert "class=\"face" not in app.on_user("그리고요", s, None)[app.studio]
+    with db.con:
+        db.con.execute("INSERT INTO CRISIS_EVENT(session_id, turn_idx, source, rule_ids, created_at) VALUES(?,0,'rule','x',?)",
+                       (ctl.start(), _utcnow().isoformat()))
+    assert "studio calm" in answered("smile") and "class=\"face" not in answered("smile")
+
+
+def test_every_mood_has_a_face():
+    from PIL import Image
+    scene = Image.open(look.ASSETS / "scene.webp").size
+    for m in render.MOOD_LABEL:
+        html = render.studio_html(False, m)
+        assert "AI 캐릭터 그림" in html  # 표정이 바뀌어도 AI 표식은 남음
+        if m != "listen":
+            assert f"face-{m}" in html and f".face-{m} " in look.CSS
+            assert Image.open(look.ASSETS / f"face_{m}.webp").size == scene  # 크기가 달라지면 얼굴이 어긋남
+    assert "class=\"face" not in render.studio_html(True, "smile")
+
+
 def test_old_crisis_talk_has_no_picture(make, monkeypatch):
     """30일이 지나 평소로 돌아와도, 위기가 있었던 그 대화를 열면 그림과 가사 장식을 뺌."""
     ctl, db, _ = make()

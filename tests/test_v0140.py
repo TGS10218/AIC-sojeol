@@ -1,6 +1,7 @@
 """MVP v0.14.0: 컴패니언 M4 (FR-CMP-06 반응 상태, FR-CMP-07 먼저 말 걸기, FR-CMP-08 위기·의존 시 끔)."""
 from datetime import datetime, timedelta, timezone
 
+from sojeol.core.models import TurnReplyOut
 from sojeol.core.session import GREETING
 from sojeol.safety import guard
 from sojeol.ui import render
@@ -22,13 +23,6 @@ def _due(db, title="친구 돈 문제", now=None):
     return sid
 
 
-def test_mood_follows_reply_kind(make):
-    for kind, mood in [("ask", "curious"), ("confirm_goal", "think"), ("backchannel", "listen")]:
-        ctl, _, _ = make(reply_kind=kind)
-        chip = "sort" if kind == "confirm_goal" else None  # 목표 확인은 고민 정리 갈래 안에서만
-        assert ctl.handle_text(ctl.start(), "지훈이가 돈을 안 갚아요", chip=chip).mood == mood
-
-
 def test_mood_glad_only_on_first_reply_when_familiar_and_not_plain(make):
     ctl, db, _ = make()
     db.set_profile(relationship_stage="familiar")
@@ -37,6 +31,50 @@ def test_mood_glad_only_on_first_reply_when_familiar_and_not_plain(make):
     assert ctl.handle_text(sid, "200만 원이에요").mood == "curious"  # 첫 답에서만
     _high_dependency(ctl, db)
     assert ctl.handle_text(ctl.start(), "또 그 얘기예요").mood == "curious"  # 의존 높음: 반가움 끔 (Model Spec §9-2)
+
+
+def test_mood_follows_what_was_said(make):
+    """표정은 대화 내용을 본 모델이 고름. 비울 수 없는 칸: 선택 칸일 때 Gemma가 12번 중 9번 비웠음 (2026-12-24)."""
+    schema = TurnReplyOut.model_json_schema()
+    assert "mood" in schema["required"] and "null" not in str(schema["properties"]["mood"]) and "choices" not in schema["required"]
+    ctl, _, fake = make()
+    sid = ctl.start()
+    for mood in ("smile", "worry", "think", "listen", "curious"):
+        fake.mood = mood
+        assert ctl.handle_text(sid, "오늘 있었던 일이에요").mood == mood
+
+
+def test_hard_story_first_is_not_met_with_a_glad_face(make):
+    ctl, db, fake = make()
+    db.set_profile(relationship_stage="familiar")
+    fake.mood = "worry"
+    assert ctl.handle_text(ctl.start(), "오늘 할머니 장례식에 다녀왔어요").mood == "worry"
+    fake.mood = "smile"
+    assert ctl.handle_text(ctl.start(), "저 합격했어요").mood == "smile"
+
+
+def test_no_smile_when_dependency_is_high(make):
+    ctl, db, fake = make()
+    _high_dependency(ctl, db)
+    fake.mood = "smile"
+    assert ctl.handle_text(ctl.start(), "저 합격했어요").mood == "listen"
+
+
+def test_warning_sign_beats_the_chosen_face(make):
+    ctl, _, fake = make()
+    fake.mood = "smile"
+    assert ctl.handle_text(ctl.start(), "할머니 말이 갑자기 어눌해졌어요").mood == "worry"
+
+
+def test_leaving_never_meets_a_worried_face(make):
+    """대화를 끝내려는 사용자를 얼굴로 붙잡지 않음 (Model Spec 작별 규칙). 힘든 말이 함께 있으면 위기 신호가 먼저임."""
+    ctl, _, fake = make()
+    fake.mood = "worry"
+    sid = ctl.start()
+    for bye in ("이만 잘게요", "나 이제 갈게", "오늘은 그만할게요", "다음에 또 올게요", "잘 자요"):
+        assert ctl.handle_text(sid, bye).mood == "listen", bye
+    for stay in ("잘게 썬 양파를 태웠어요", "엄마가 병원에 갈게 걱정돼요", "회사를 그만둘까 봐요"):
+        assert ctl.handle_text(sid, stay).mood == "worry", stay
 
 
 def test_mood_worry_and_off_after_crisis(make):

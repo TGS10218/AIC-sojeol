@@ -328,7 +328,8 @@ with gr.Blocks(title=f"소절이 v{VERSION}") as demo:
     def hello() -> dict:
         """첫 장에서 소절이가 먼저 건네는 말 (FR-AUTO-01). 계기가 없으면 늘 있는 한마디."""
         op = ctl.hello()
-        return {greet: op, says: render.says_html(op.ai_text), **chips_upd(op.choices)} if op else {greet: None}
+        return {greet: op, says: render.says_html(op.ai_text), studio: render.studio_html(ctl.calm(), op.mood),
+                **chips_upd(op.choices)} if op else {greet: None}
 
     def talk(s, extra: dict | None = None) -> dict:
         return go("chat", {sid: s, chatbot: chat_view(s), goal_btn: gr.update(visible=ctl.awaiting_goal(s)), **(extra or {})})
@@ -359,6 +360,7 @@ with gr.Blocks(title=f"소절이 v{VERSION}") as demo:
         return go("chat", {sid: s, chatbot: view, goal_btn: gr.update(visible=ctl.awaiting_goal(s)),
                            med_btn: gr.update(visible=bool(r.medical)), med_cat: r.medical,
                            tone_card: gr.update(visible=r.offer_tone), head: head_view(r.mood),
+                           studio: render.studio_html(ctl.calm() or ctl.mood(s) is None, r.mood),
                            **chips_upd(r.choices)})
 
     def on_med(cat):

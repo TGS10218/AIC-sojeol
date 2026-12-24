@@ -21,7 +21,7 @@ def _check(system):
 
 
 def test_turn_reply_gets_persona(monkeypatch):
-    seen = _capture(monkeypatch, TurnReplyOut(reply="그렇군요.", kind="ask", goal=None, image_caption=None, choices=[]))
+    seen = _capture(monkeypatch, TurnReplyOut(reply="그렇군요.", kind="ask", goal=None, image_caption=None, mood="curious", choices=[]))
     structurer.reply([("user", "친구랑 싸웠어요")], "노을", "m", user_title="형")
     _check(seen[0])
     assert "# 이번 일: 하루 이야기 나누기" in seen[0] and "선택지 칩 (choices)" in seen[0]

@@ -34,6 +34,7 @@ class FakeLLM:
                  reply="그래서 어떻게 하고 싶으세요?", choices=()):
         self.crisis, self.struct, self.fail, self.kind, self.caption = crisis, struct or STRUCT, fail_analyze, reply_kind, caption
         self.reply = reply
+        self.mood = "curious"  # 모델이 고른 소절이 표정
         self.choices = list(choices)  # 턴 응답 칩: (kind, label) 목록
         self.facts = list(facts)  # 사용자 사실 뽑기(MemoryOut) 응답: (text, sensitive) 목록
         self.requests = []
@@ -47,7 +48,7 @@ class FakeLLM:
             return CrisisOut(kind="suicide" if hit else "none", evidence=judged[:4] if hit else "", crisis=hit)
         if schema is TurnReplyOut:
             return TurnReplyOut(reply=self.reply, kind=self.kind,
-                                goal="돈 돌려받기" if self.kind == "confirm_goal" else None, image_caption=self.caption,
+                                goal="돈 돌려받기" if self.kind == "confirm_goal" else None, image_caption=self.caption, mood=self.mood,
                                 choices=[Choice(kind=k, label=l) for k, l in self.choices])
         if schema is MemoryOut:
             return MemoryOut(facts=[MemoryFact(text=t, sensitive=s) for t, s in self.facts])

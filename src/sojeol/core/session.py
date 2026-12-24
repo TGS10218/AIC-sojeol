@@ -74,6 +74,8 @@ REST_MSG = "네, {title}. 여기까지 할게요. 편히 쉬어요."
 REST_HELP = " 힘들 때는 109(자살예방 상담전화)에 언제든 이야기할 수 있어요."
 # 의존 높음 첫 답 (FR-GRD-06, CH-03): 프롬프트만으로는 6/8이라 코드로 한 번 더 확인 (M5 평가)
 SELF_FIRST_MSG = "이번엔 {title} 생각부터 들려주실래요? 지금 어떻게 하고 싶은 마음이 드세요?"
+# 작별 인사로 끝난 말. 걱정하는 얼굴로 붙잡지 않으려고 봄 (말끝만 봐서 "잘게 썬 양파"는 걸리지 않음)
+_BYE = re.compile(r"(잘게|잘래|갈게|갈래|올게|끊을게|그만할게|그만할래|잘 ?자|굿 ?나잇|안녕히 계세)요?[\s.!~^ㅎㅋ]*$")
 _USER_VIEW = re.compile(r"생각|마음|기우|하고 싶|원하|끌리|당기|땡기")
 _PICK = re.compile(r"무난|추천|1순위|좋겠어요|나아요|맞아요|정답")
 # 대화 마무리 처리의 낱말 신호 (Model Spec §3-2). 모델 판정과 함께 씀
@@ -284,15 +286,19 @@ class SessionController:
             return None
         return "listen"
 
-    def _mood(self, sid: str, kind: str | None, g: crisis.GateResult, medical: str | None, first: bool) -> str | None:
-        """이번 답의 반응 상태 (FR-CMP-06). 걱정 > 반가움(첫 답, 익숙함 이상, 관계 표현 켜짐) > 정리 > 궁금 > 듣는 중."""
+    def _mood(self, sid: str, out, text: str, g: crisis.GateResult, medical: str | None, first: bool) -> str | None:
+        """이번 답의 반응 상태이자 소절이의 표정 (FR-EXP-01). 모델이 대화 내용을 보고 고른 것(out.mood)에 안전 조건을 먼저 적용함.
+        위기·의료 신호면 늘 걱정, 작별에는 걱정하는 얼굴로 붙잡지 않음, 의존 높음이면 웃음과 반가움을 끔."""
         if self.mood(sid) is None:
             return None
         if g.signal or medical:
             return "worry"
-        if first and not self._plain(sid) and self.relationship(sid) != "first":
+        mood, plain = out.mood, self._plain(sid)
+        if (mood == "worry" and _BYE.search(text)) or (mood == "smile" and plain):
+            return "listen"
+        if first and mood in ("listen", "curious") and not plain and self.relationship(sid) != "first":
             return "glad"
-        return {"confirm_goal": "think", "ask": "curious"}.get(kind or "", "listen")
+        return mood
 
     def greeting(self, now: datetime | None = None, again: bool = False) -> dict | None:
         """먼저 말 걸기 (FR-AUTO-01): 계기가 있을 때만 하루 1회 (의존 중간이면 이틀에 1회). 계기는 점검할 사후 점검,
@@ -865,7 +871,7 @@ class SessionController:
             self.db.add_turn(sid, "ai", "notice", BREAK_MSG.format(title=self.user_title()))
             chips = [Choice(kind="rest", label=BREAK_CHIP)] + [c for c in chips if c.kind != "rest"][:MAX_CHOICES - 1]
         return TurnResult(crisis=False, medical=medical, user_text=masked, ai_text=reply, reply_kind=out.kind,
-                          goal=out.goal, offer_tone=self._offer_tone(sid), mood=self._mood(sid, out.kind, g, medical, first),
+                          goal=out.goal, offer_tone=self._offer_tone(sid), mood=self._mood(sid, out, masked, g, medical, first),
                           choices=chips)
 
     def handle_text(self, session_id: str, text: str, chip: str | None = None) -> TurnResult:

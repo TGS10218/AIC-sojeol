@@ -143,13 +143,15 @@ BUSY_STEPS = ("위기 신호 다시 확인", "대화 정리 (사실·감정·쟁
 
 
 # 소절이 반응 상태 (F11 M4, FR-CMP-06): 그림의 얼굴은 그대로 두고 작업실 소품 그림과 글로 상태를 알림
-MOOD_LABEL = {"listen": "듣는 중", "curious": "궁금해요", "think": "정리 중", "worry": "걱정돼요", "glad": "반가워요"}
+MOOD_LABEL = {"listen": "듣는 중", "curious": "궁금해요", "think": "정리 중", "worry": "걱정돼요", "glad": "반가워요", "smile": "웃는 중"}
+FACE = {"curious": "궁금해하는", "think": "생각하는", "worry": "걱정하는", "glad": "반기는", "smile": "웃는"}  # 표정 그림이 있는 상태. 듣는 중은 원래 그림
 _PROP = {
     "listen": '<path d="M9 23v-4a11 11 0 0 1 22 0v4"/><rect x="7" y="22" width="6" height="9" rx="3"/><rect x="27" y="22" width="6" height="9" rx="3"/>',  # 헤드폰
     "curious": '<path d="M15 15a5 5 0 1 1 7 5c-1.5.7-2 1.6-2 3"/><path d="M20 28.5v.1"/>',  # 물음표
     "think": '<path d="M11 29l2-6 12-12 4 4-12 12z"/>',  # 연필
     "worry": '<path d="M10 17h16v6a7 7 0 0 1-7 7h-2a7 7 0 0 1-7-7zM26 19h2a3 3 0 0 1 0 6h-2.5M15 13v-3M21 13v-3"/>',  # 따뜻한 머그
     "glad": '<path d="M16 27V13l12-3v14"/><circle cx="13" cy="27" r="3"/><circle cx="25" cy="24" r="3"/>',  # 음표
+    "smile": '<path d="M20 7v4M12 22l4-11h8l4 11zM9 28l3-2M31 28l-3-2M20 27v5"/>',  # 켜진 스탠드
 }
 
 
@@ -167,11 +169,12 @@ def head_html(name: str, mood: str | None = None, about: bool = False) -> str:
     return f'<div class="sign"><h2>AI {e(name)}</h2>{more}</div>'
 
 
-def studio_html(calm: bool) -> str:
-    """화면 뒤 그림. calm(의존 높음·최근 위기 이력·위기 안내)이면 사람이 없는 책상."""
+def studio_html(calm: bool, mood: str | None = None) -> str:
+    """화면 뒤 그림과 소절이의 표정. calm(의존 높음·최근 위기 이력·위기 안내)이면 사람이 없는 책상."""
     if calm:
         return '<div class="studio calm" role="img" aria-label="밤 작업실의 빈 책상 그림"></div>'
-    return ('<div class="studio" role="img" aria-label="밤 작업실에서 악보를 쓰는 소절이. AI 캐릭터 그림"><span class="tag" aria-hidden="true">'
+    face, look = (f'<i class="face face-{mood}"></i>', f", {FACE[mood]} 얼굴") if mood in FACE else ("", "")
+    return (f'<div class="studio" role="img" aria-label="밤 작업실에서 악보를 쓰는 소절이{look}. AI 캐릭터 그림">{face}<span class="tag" aria-hidden="true">'
             'AI 캐릭터 그림</span></div>')
 
 

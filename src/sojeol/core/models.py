@@ -58,6 +58,8 @@ class TurnReplyOut(BaseModel):
     kind: Literal["ask", "backchannel", "confirm_goal"]
     goal: str | None
     image_caption: str | None
+    # 답을 말할 때의 얼굴 (FR-EXP-01). 답을 쓴 뒤에 고르게 reply 뒤에 둠. 필수 칸: 선택 칸이면 Gemma가 거의 비워 둠
+    mood: Literal["listen", "smile", "curious", "think", "worry"]
     choices: list[Choice] = []  # 선택 칸: 칩은 가끔만, 대부분의 턴은 빈 목록 (2026-12-15 사용자 결정)
 
 

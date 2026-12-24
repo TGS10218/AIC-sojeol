@@ -6,6 +6,8 @@ from pathlib import Path
 
 import gradio as gr
 
+from sojeol.ui.render import FACE
+
 ASSETS = Path(__file__).parent / "assets"
 FAVICON = str(ASSETS / "favicon.png")  # 음표. 얼굴은 위기 이력·의존 높음일 때 빼야 하는데 탭 아이콘은 바꿀 수 없음
 
@@ -71,7 +73,7 @@ html, body, gradio-app {background:#0F1824 !important}
 </style>"""
 
 CSS = (":root {color-scheme:light; " + "".join(f"--{k}:{v}; " for k, v in COLORS.items())
-       + f"--serif:{SERIF}; " + "".join(f"--img-{n}:url({_data_uri(n + '.webp')}); " for n in ("scene", "desk"))
+       + f"--serif:{SERIF}; " + "".join(f"--img-{n}:url({_data_uri(n + '.webp')}); " for n in ("scene", "desk", *(f"face_{m}" for m in FACE)))
        + "--side:clamp(430px, 43vw, 660px); --strip:32dvh}\n")
 
 CSS += """
@@ -89,9 +91,13 @@ h1, h2, h3, p, li {word-break:keep-all; overflow-wrap:anywhere}
 
 /* 방: 그림이 화면 전체를 채우고, 왼쪽 아래에 이름과 상태 */
 .room {position:fixed !important; inset:0; z-index:0; gap:0 !important}
-.studio {position:fixed; inset:0 9vw 0 0; background:linear-gradient(to left, var(--night), rgba(15,24,36,0) 16%), linear-gradient(to top, rgba(15,24,36,.92), rgba(15,24,36,0) 34%), var(--img-scene) 100% 30%/cover}
-.studio.calm {right:calc(var(--side) + 40px); background:linear-gradient(to left, var(--night), rgba(15,24,36,0) 30%), linear-gradient(to top, rgba(15,24,36,.92), rgba(15,24,36,0) 34%), var(--img-desk) 30% 40%/cover}
-.studio .tag {position:absolute; top:28px; left:32px; padding:.25rem .6rem; border-radius:3px; font-size:.8rem; font-weight:700; background:var(--night); color:var(--celadon)}
+.studio {--at:100% 30%; --fit:cover; --edge:16%; position:fixed; inset:0 9vw 0 0; background:var(--img-scene) var(--at)/var(--fit)}
+.studio.calm {--at:30% 40%; --edge:30%; right:calc(var(--side) + 40px); background-image:var(--img-desk)}
+.studio::after {content:""; position:absolute; inset:0; background:linear-gradient(to left, var(--night), rgba(15,24,36,0) var(--edge)), linear-gradient(to top, rgba(15,24,36,.92), rgba(15,24,36,0) 34%)}
+/* 표정: 작업실 그림과 크기·자리가 같은 투명 그림을 겹침. 살짝 스며들듯 바뀜 */
+.studio .face {position:absolute; inset:0; background-position:var(--at); background-size:var(--fit); background-repeat:no-repeat; animation:face .5s ease-out}
+@keyframes face {from {opacity:0}}
+.studio .tag {position:absolute; z-index:1; top:28px; left:32px; padding:.25rem .6rem; border-radius:3px; font-size:.8rem; font-weight:700; background:var(--night); color:var(--celadon)}
 .sign {position:fixed; left:32px; bottom:30px; max-width:calc(100vw - var(--side) - 150px)}
 .sign, .sign * {color:var(--cream) !important}
 .sign h2 {margin:0; font-size:2.5rem; line-height:1.15; font-weight:800; letter-spacing:-.02em}
@@ -156,8 +162,8 @@ h1.says.long {font-size:1.3rem; line-height:1.6; letter-spacing:-.01em}
 /* 좁거나 세로로 긴 화면: 그림은 위 띠, 노트는 아래 전체, 색인표는 노트 위쪽 */
 @media (max-width:900px), (max-aspect-ratio:11/10) {
   .room:has(~ .sheet .talk), .sheet:has(.talk) {--strip:24dvh} .room:has(~ .sheet .page), .sheet:has(.page) {--strip:20dvh}
-  .studio, .studio.calm {right:0; bottom:auto; height:calc(var(--strip) + 6px); background:linear-gradient(to top, rgba(15,24,36,.92), rgba(15,24,36,0) 60%), var(--img-scene) 56% 24%/cover}
-  .studio.calm {background:linear-gradient(to top, rgba(15,24,36,.92), rgba(15,24,36,0) 60%), var(--img-desk) 50% 46%/cover}
+  .studio, .studio.calm {--at:56% 24%; right:0; bottom:auto; height:calc(var(--strip) + 6px)} .studio.calm {--at:50% 46%}
+  .studio::after {background:linear-gradient(to top, rgba(15,24,36,.92), rgba(15,24,36,0) 60%)}
   .studio .tag {top:10px; left:auto; right:10px}
   .sign {left:16px; right:16px; bottom:auto; top:calc(var(--strip) - 54px); transform:translateY(-100%); max-width:none}
   .sign h2 {font-size:1.45rem} .sign p, .sign small {margin:.1rem 0 0; font-size:.85rem} .sign svg {width:22px; height:22px} .sign p {text-wrap:balance} .room:has(~ .sheet .page) .sign p {display:none}
@@ -166,6 +172,9 @@ h1.says.long {font-size:1.3rem; line-height:1.6; letter-spacing:-.01em}
   .tabs button, .tabs button:hover, .tabs button[aria-current=page] {writing-mode:horizontal-tb; flex:1 1 0 !important; width:auto !important; height:44px; min-height:44px; padding:0 !important; border-radius:7px 7px 0 0 !important; box-shadow:none !important}
   .first {padding:26px 20px 14px} .page {padding:22px 20px 26px} .low {padding:0 20px 20px} .desk {padding:4px 20px 12px}
 }
+/* 휴대폰의 대화 화면: 표정을 읽을 수 있게 얼굴 쪽으로 가까이 */
+@media (max-width:560px) {.room:has(~ .sheet .talk) .studio:not(.calm) {--at:44% 25%; --fit:auto 190%}}
 @media (max-height:520px) {.sheet, .room {--strip:92px !important} .first {padding-top:16px} .sign p {display:none}}
-@media (prefers-reduced-motion:reduce) {.first, .talk, .page {animation:none}}
+@media (prefers-reduced-motion:reduce) {.first, .talk, .page, .studio .face {animation:none}}
 """
+CSS += "".join(f".studio .face-{m} {{background-image:var(--img-face_{m})}}\n" for m in FACE)
