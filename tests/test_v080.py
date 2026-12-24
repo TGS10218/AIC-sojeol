@@ -6,7 +6,7 @@ from test_integration import NOW, make, talk  # noqa: F401 (fixture)
 def test_topic_list_date_is_kst():
     # UTC 12-11 19:12 = KST 12-12 04:12 (대화 목록이 하루 전 날짜로 보이던 문제)
     html = widgets.topics_html([("s1", "주제", "2026-12-11T19:12:00+00:00", "DONE")], None, 10)
-    assert "2026-12-12" in html and "2026-12-11" not in html
+    assert "2026.12.12" in html and "2026.12.11" not in html
 
 
 def test_josa_follows_final_consonant():

@@ -32,6 +32,18 @@ def test_opening_continues_last_story_as_first_chat_message(make):
     assert ctl.opening(ctl.start(), NOW) is None  # 하루 1회
 
 
+def test_first_page_line_stays_until_answered(make):  # 색인표를 옮기거나 새로 고쳐도 그날 답할 때까지 보임
+    ctl, db, _ = make()
+    _familiar_with_summary(ctl, db)
+    said = ctl.hello(NOW)
+    assert said and ctl.hello(NOW).ai_text == said.ai_text
+    ctl.update_settings(proactive="off")
+    assert ctl.hello(NOW) is None  # 그사이 끄면 바로 사라짐
+    ctl.update_settings(proactive="some")
+    ctl.opening(ctl.start(), NOW, ctl.hello(NOW))
+    assert ctl.hello(NOW) is None  # 답한 뒤에는 하루 1회
+
+
 def test_opening_off_for_first_stage_memory_off_and_mid_dependency_next_day(make):
     ctl, db, _ = make()
     sid = talk(ctl, 1)

@@ -12,7 +12,7 @@
 uv run --env-file .env python -m sojeol.app
 ```
 
-- http://localhost:7860 접속, 왼쪽 아래 `MVP v0.10.0` 확인
+- http://localhost:7860 접속, 브라우저 탭 제목이 `소절이 v0.20.0`인지 확인
 
 ### 2) PC 모바일 에뮬레이터 (Edge 기기 모드, 설치 없음)
 
@@ -21,7 +21,7 @@ uv run --env-file .env python -m sojeol.app
 3. 위쪽 기기 목록에서 `Galaxy S20 Ultra`(360×800 계열)나 크기 직접 입력 `360 × 800` 선택, 아이폰은 `iPhone 12 Pro`(390×844)
 4. `F5`로 새로고침 (휴대폰용 화면 배치가 처음부터 적용되도록)
 
-- 확인할 것: 메뉴 서랍이 닫힌 채 시작, 아래 탭 바(홈·새 대화·마음 추이·설정), 대화 화면 제목과 종료 버튼이 한 줄
+- 확인할 것: 위에 작업실 그림, 그 아래 색인표 3개(지금 이야기·지난 이야기·소절이와 나), 첫 장의 적는 자리와 "건네기"가 스크롤 없이 보임
 - APK는 이 방식으로 실행할 수 없음 (4)에서 휴대폰으로 확인)
 
 ### 3) 휴대폰 웹브라우저
@@ -48,7 +48,7 @@ uv run --env-file .env python -m sojeol.app
    powershell -ExecutionPolicy Bypass -File mobile\android\build_apk.ps1
    ```
 
-2. 결과 `mobile\dist\sojeol-0.10.0.apk`를 휴대폰으로 옮김 (USB 복사 또는 카카오톡 "나와의 채팅")
+2. 결과 `mobile\dist\sojeol-<버전>.apk`를 휴대폰으로 옮김 (USB 복사 또는 카카오톡 "나와의 채팅")
 3. 휴대폰에서 파일을 눌러 설치. "출처를 알 수 없는 앱" 허용을 물으면 그 앱(파일 관리자·카카오톡)만 허용
 4. PC에서 `serve_lan.ps1`을 켠 상태로 앱 실행. 처음에 서버 주소를 물으면 PC 창의 주소 입력 (빌드한 날의 PC 주소가 미리 들어 있음)
 
@@ -64,5 +64,5 @@ uv run --env-file .env python -m sojeol.app
 | `serve_lan.ps1` | 같은 Wi-Fi용 HTTPS로 소절이 실행, 인증서는 `data/cert/` (git 제외) |
 | `android/src/.../MainActivity.java` | WebView 앱 본체 (마이크·카메라 권한, 파일 첨부, 뒤로 가기, 서버 주소 저장) |
 | `android/AndroidManifest.xml` | 앱 이름·권한, 최소 Android 7.0 (API 24) |
-| `android/res/mipmap-*/ic_launcher.png` | 앱 아이콘 (분리 전 홈 버튼 모양, 소절이용으로 바꿀 예정) |
+| `android/res/mipmap-*/ic_launcher.png` | 앱 아이콘 (밤 바탕에 음표, 브라우저 탭 아이콘과 같은 모양) |
 | `android/build_apk.ps1` | Gradle 없이 JDK + Android build-tools로 APK 빌드, 내려받은 파일은 체크섬 확인 |

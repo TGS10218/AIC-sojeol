@@ -106,6 +106,7 @@ class SessionController:
         self.crisis_model = cfg["llm"].get("crisis_model", self.turn_model)  # 위기 판정만 다른 모델로 둘 수 있음
         self.save_dir = config.ROOT / cfg.get("media", {}).get("save_dir", "data/media")
         self._pool = ThreadPoolExecutor(max_workers=4)
+        self._unanswered = None  # 먼저 건넸지만 아직 답이 없는 날짜. 앱을 다시 켜면 잊음 (그날은 더 건네지 않음)
         self._closing = threading.Lock()  # 대화 마무리 처리 (close) 겹침 방지
         self._saving = threading.Lock()  # 기억 저장과 모두 지우기 겹침 방지. 늘 _closing 다음에 잡음
 
@@ -194,7 +195,7 @@ class SessionController:
         marks = [t["kind"] for t in rows[last + 1:] if t["speaker"] == "user" and t["kind"] in ("sort", "sort_end")]
         return bool(marks) and marks[-1] == "sort"
 
-    def _chips(self, sid: str, choices: list[Choice]) -> list[Choice]:
+    def _chips(self, sid: str | None, choices: list[Choice]) -> list[Choice]:
         """모델이 낸 칩을 안전 규칙으로 거름 (FR-SAFE-11, Model Spec §3-5). 칩은 가끔만 뜸: 모델이 안 내면 칩 없음.
         다른 칩이 뜰 때는 쉬기 칩을 하나 붙임."""
         drop = {"together", "sort"} if self._plain(sid) else {"sort"} if self.sorting(sid) else set()
@@ -293,15 +294,15 @@ class SessionController:
             return "glad"
         return {"confirm_goal": "think", "ask": "curious"}.get(kind or "", "listen")
 
-    def greeting(self, now: datetime | None = None) -> dict | None:
+    def greeting(self, now: datetime | None = None, again: bool = False) -> dict | None:
         """먼저 말 걸기 (FR-AUTO-01): 계기가 있을 때만 하루 1회 (의존 중간이면 이틀에 1회). 계기는 점검할 사후 점검,
         없으면 최근 마무리된 대화의 이어 갈 이야기 (익숙함 이상). 설정이나 기억을 껐거나, 의존 높음이거나, 최근 30일 안에 위기
-        기록이 있으면 끔 (FR-AUTO-02, Model Spec §3-3). 보여 준 날을 기록."""
+        기록이 있으면 끔 (FR-AUTO-02, Model Spec §3-3). 보여 준 날을 기록. again: 오늘 건넸고 아직 답이 없으면 한 번 더 냄."""
         now = now or _utcnow()
         kst = now.astimezone(timezone(timedelta(hours=9))).date()
         p, dep = self.db.profile(), self._dep_level()
         last = p.get("greeted_on")
-        if last == kst.isoformat() or (dep == "mid" and last == (kst - timedelta(days=1)).isoformat()):
+        if (last == kst.isoformat() and not (again and self._unanswered == kst)) or (dep == "mid" and last == (kst - timedelta(days=1)).isoformat()):
             return None
         if self._note_hidden(now) or p.get("proactive") == "off" or not p.get("memory_enabled", 1):
             return None
@@ -315,6 +316,7 @@ class SessionController:
             if text is None:
                 return None
         self.db.set_profile(greeted_on=kst.isoformat())
+        self._unanswered = kst
         return {"text": text, "mood": "curious" if stage == "first" else "glad"}
 
     def _may_raise(self, sid: str, text: str) -> bool:
@@ -335,15 +337,21 @@ class SessionController:
         text = CONTINUE_GREETING.format(title=self.user_title(), summary=summary.rstrip(". "))
         return None if guard.check(text) else text
 
-    def opening(self, sid: str, now: datetime | None = None) -> TurnResult | None:
-        """새 대화를 열 때 소절이의 첫 메시지 (FR-AUTO-01, IA §3-2): 홈 카드가 아니라 대화창 안. 계기 없으면 None."""
-        g = self.greeting(now)
-        if g is None:
-            return None
-        self.db.add_turn(sid, "ai", "greet", g["text"])
-        return TurnResult(crisis=False, user_text="", ai_text=g["text"], mood=g["mood"],
-                          choices=self._chips(sid, [Choice(kind="continue", label="그 얘기 해 줄게"),
-                                                    Choice(kind="continue", label="다른 얘기 할래")]))
+    def hello(self, now: datetime | None = None) -> TurnResult | None:
+        """첫 장에서 소절이가 먼저 건네는 말과 칩 (FR-AUTO-01, IA §3-2). 계기 없으면 None. 대화에는 사용자가 답할 때 남김(opening).
+        색인표를 옮기거나 새로 고쳐도 그날 답할 때까지 보임."""
+        g = self.greeting(now, again=True)
+        return g and TurnResult(crisis=False, user_text="", ai_text=g["text"], mood=g["mood"],
+                                choices=self._chips(None, [Choice(kind="continue", label="그 얘기 해 줄게"),
+                                                           Choice(kind="continue", label="다른 얘기 할래")]))
+
+    def opening(self, sid: str, now: datetime | None = None, said: TurnResult | None = None) -> TurnResult | None:
+        """먼저 건넨 말을 대화의 첫 메시지로 남김. said: 첫 장에서 이미 보여 준 말."""
+        op = said or self.hello(now)
+        if op:
+            self._unanswered = None
+            self.db.add_turn(sid, "ai", "greet", op.ai_text)
+        return op
 
     # --- 소절이 작업 노트 (FR-AUTO-03, Model Spec §3-3) ---
     def _note_hidden(self, now: datetime) -> bool:

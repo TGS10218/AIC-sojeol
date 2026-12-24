@@ -11,10 +11,10 @@ from test_integration import make  # noqa: F401 (fixture)
 def test_topics_more_button_counts():
     rows = [(f"s{i}", f"주제{i}", "2026-12-10T00:00:00", "DONE") for i in range(25)]
     html = widgets.topics_html(rows, "s3", 10)
-    assert html.count("class='ti") == 10 and "10개 더보기 (남은 15개)" in html and "ti cur" in html
-    assert widgets.topics_html(rows, None, 20).count("남은 5개") == 1
+    assert html.count("class='ti") == 10 and "10개 더 펼치기 (남은 이야기 15개)" in html and "ti cur" in html
+    assert widgets.topics_html(rows, None, 20).count("남은 이야기 5개") == 1
     assert "tmore" not in widgets.topics_html(rows, None, 30)
-    assert "주제 명 수정" in html and "이 주제 제거" in html and "변경 완료!" in html and "maxlength='100'" in html
+    assert "고치기" in html and "이야기 지우기" in html and "제목 바꾸기" in html and "maxlength='100'" in html and "⋮" not in html
 
 
 def test_topic_title_escaped():

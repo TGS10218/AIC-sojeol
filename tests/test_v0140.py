@@ -85,7 +85,7 @@ def test_greeting_text_has_no_forbidden_expression():
         assert not guard.check(text) and "기다" not in text and "오랜만" not in text  # Model Spec §9-4
 
 
-def test_face_html():
+def test_mood_shown_with_name():
     for m in render.MOOD_LABEL:
-        assert "<svg" in render.face_html(m, "소절이") and render.MOOD_LABEL[m] in render.face_html(m, "소절이")
-    assert render.face_html(None, "소절이") == ""
+        assert "<svg" in render.head_html("소절이", m) and render.MOOD_LABEL[m] in render.head_html("소절이", m)
+    assert "<svg" not in render.head_html("소절이", None)

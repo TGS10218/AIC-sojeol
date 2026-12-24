@@ -87,7 +87,7 @@ def test_trend_has_no_lines_and_delta_chart_handles_missing():
     assert not render.delta_figure(t).data
     t["vs_week"] = dict.fromkeys(render.INDEX, 0) | {"wellbeing_score": 5, "depression_score": -3}
     f = render.delta_figure(t)
-    assert list(f.data[0].y)[0] == -3 and f.data[0].marker.color[0] == "#14B8A6"  # 우울도가 내려가면 좋아짐
+    assert list(f.data[0].y)[0] == -3 and f.data[0].marker.color[0] == "#2C6A60"  # 우울도가 내려가면 좋아짐
 
 
 def test_structure_summary_and_27_emotions():

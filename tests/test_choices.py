@@ -242,8 +242,8 @@ def test_second_message_waits_in_the_box(screen):
     for text, waiting in (("  ", ""), ("한마디 더", "앞에 보낸 말")):
         with pytest.raises(gr.Error):
             app.can_send(text, waiting)
-    out = app.on_user("안녕하세요", ctl.start())
-    assert out[2] == "안녕하세요" and [u["visible"] for u in out[3:]] == [False] * len(app.chip_btns)
+    out = app.on_user("안녕하세요", ctl.start(), None)
+    assert out[app.to_send] == "안녕하세요" and [out[b]["visible"] for b in app.chip_btns] == [False] * len(app.chip_btns)
 
 
 def test_chips_and_sending_share_one_gate(screen):
@@ -365,8 +365,10 @@ def test_photo_sent_to_a_deleted_talk_opens_a_new_one(screen, monkeypatch):
     app, ctl, db = screen
     seen = []
     monkeypatch.setattr(ctl, "handle_media", lambda s, *a, **k: seen.append(s) or TurnResult(crisis=False, user_text="", ai_text="네", reply_kind="ask"))
-    app.on_consent(True, ("a.jpg", False), "지워진-대화")
-    assert db.session(seen[0])
+    steps = list(app.on_consent(("a.jpg", False), "지워진-대화", None))
+    assert db.session(seen[0]) and steps[0][app.where] == "chat" and steps[-1][app.photo][1] == seen[0]  # 첫 장에서 올려도 대화가 열림
+    seen.clear()
+    assert app.on_refuse(("a.jpg", False))[0] is None and seen == [None]  # 보내지 않으면 새 대화를 만들지 않음
 
 
 def test_picking_another_talk_closes_idle_ones(screen, monkeypatch):

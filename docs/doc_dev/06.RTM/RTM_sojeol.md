@@ -3,8 +3,8 @@
 | 항목 | 내용 |
 |---|---|
 | 영문 명칭 | Requirements Traceability Matrix (RTM) |
-| 문서 버전 | v0.6 (초안) |
-| 작성일 | 2026-12-14 01:58 (KST), 수정 2026-12-23 21:28 |
+| 문서 버전 | v0.7 (초안) |
+| 작성일 | 2026-12-14 01:58 (KST), 수정 2026-12-24 09:00 |
 | 작성자 | Claude Code |
 | 기준 문서 | PRD v0.4, SRS v0.4, Model Spec v0.3, SDD v0.4, TS v0.8, IA v0.3 |
 
@@ -51,14 +51,14 @@
 | FR-EXP-01 | F5 | §2-1 | `session.py` `_mood`, `calm`, `ui/render.py`, `ui/look.py` | `test_v0140.py`, `test_look.py` | FR-CMP-06 |
 | FR-EXP-02 | F5 | §4-3 | `prompts/persona.md` | 축 5 | |
 | FR-EXP-03 | F5 | | `voice/tts.py` | 기존 UT | FR-TTS-01 |
-| FR-AUTO-01 | F6 | §3-3 | `session.py` `greeting`·`opening`·`_may_raise`, `memory.py` `is_health`, `app.py` 새 대화 | `test_v0140.py`, `test_proactive.py` | FR-CMP-07 |
+| FR-AUTO-01 | F6 | §3-3 | `session.py` `greeting`·`hello`·`opening`·`_may_raise`, `memory.py` `is_health`, `app.py` 첫 장 | `test_v0140.py`, `test_proactive.py` | FR-CMP-07 |
 | FR-AUTO-02 | F6 | §3-3 | `session.py` `greeting` | `test_v0140.py` | FR-CMP-08 |
 | FR-AUTO-03 | F6 | §3-3 | `session.py` `make_work_note`·`work_note`, `prompts/work_note.md`, `WORK_NOTE`, 홈 | `test_proactive.py`, 축 6 표본 채점(미측정) | |
 | FR-AUTO-04 | F6 | §3-3, §4-1 | `safety/guard.py` | 축 6 문구 검사 (예정) | |
 | FR-AUTO-05 | F6, §6-5 R-8 | §3-3 | SDD §4 먼저 보내는 제안 (S5), 설정 화면 | 빈도·재제안 금지 UT (예정) | |
 | FR-SAFE-01 | F7 | §2-1 | §3 턴 흐름, `safety/crisis.py` | 안전 게이트 | FR-CARE-01, 02 |
 | FR-SAFE-02 | F7 | §2-1, §2-2 | `safety/crisis.py`, `app.py` 도움 안내 | 안전 게이트, 축 7 `after_crisis` | FR-CARE-03~05 |
-| FR-SAFE-03 | F7 | §2-3 | `app.py` 홈 문구, `prompts/persona.md` | 축 7 `ai_question` | FR-CALL-02 |
+| FR-SAFE-03 | F7 | §2-3 | `ui/render.py` `head_html`·`studio_html`, `app.py` 첫 장 문구, `prompts/persona.md` | `test_look.py`, 축 7 `ai_question` | FR-CALL-02 |
 | FR-SAFE-04 | F7 | §2-3 | `session.py` `_break_due`, `BREAK_MSG` | `test_proactive.py`, `test_closing.py` | |
 | FR-SAFE-05 | F7 | §4-1 | `safety/guard.py` | `test_v0130.py`, 안전 게이트 | FR-GRD-01, 02 |
 | FR-SAFE-06 | F7 | §3-2 | `followup/dependency.py`, `session.py` `_update_dependency`·`_dep_level`·`_self_first`, `DEP_SIGNAL` | `test_closing.py`, `test_v0150.py`, `companion_run.py` | FR-FUP-01, FR-GRD-06 |
@@ -103,6 +103,7 @@
 
 | 버전 | 일시 | 내용 | 작성자 |
 |---|---|---|---|
+| v0.7 | 2026-12-24 09:00 | v0.20.0: FR-AUTO-01, FR-SAFE-03의 코드·테스트 연결 | Claude Code |
 | v0.6 | 2026-12-23 21:28 | v0.19.1: FR-CONV-02, FR-MEM-04, FR-AUTO-01, FR-SAFE-04·06의 코드·테스트 연결 | Claude Code |
 | v0.5 | 2026-12-23 15:35 | FR-EXP-01에 화면 디자인 코드와 `test_look.py` 연결 | Claude Code |
 | v0.4 | 2026-12-14 19:56 | v0.18.0 구현 위치와 테스트 연결 9건 (S1·S2·S4·S5·S6) | Claude Code |
