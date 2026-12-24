@@ -1,6 +1,12 @@
 """화면 디자인 (docs/doc_dev/08.DESIGN): 색 대비, 대본 형식, 가사, 그림 끔 조건, 첫 장에서 바로 말하기, 분리 전 화면과 겹치지 않는지."""
+import importlib.util
+import re
+from pathlib import Path
+
 import gradio as gr
+import numpy as np
 import pytest
+from PIL import Image, ImageFilter
 
 from sojeol import app, config
 from sojeol.core.session import _utcnow
@@ -99,25 +105,41 @@ def test_face_changes_with_the_talk(make, monkeypatch):
     def answered(mood):
         fake.mood = mood
         return app.show(app.on_reply(s, "오늘 있었던 일이에요"), s, "chat")[app.studio]
-    assert "face-smile" in answered("smile") and "웃는" in answered("smile")
-    assert "face-worry" in answered("worry") and "class=\"face" not in answered("listen")  # 원래 그림이 듣는 얼굴
+    assert "face-smile_" in answered("smile") and "웃는" in answered("smile")
+    assert "face-worry_" in answered("worry") and "듣는" in answered("listen")
+    assert len({answered("smile") for _ in range(4)}) == 4  # 웃을 때마다 같은 얼굴이 아님
     assert "class=\"face" not in app.on_user("그리고요", s, None)[app.studio]
+    # 말을 보내는 순간 웃던 얼굴이 뚝 끊기지 않고 서서히 풀림. 화면에서 온 값이라 아는 표정만 받음
+    sent = app.on_user("그리고요", s, None, answered("smile"))[app.studio]
+    assert re.search(r'face-smile_\d gone', sent) and "웃는" not in sent
+    assert "class=\"face" not in app.on_user("그리고요", s, None, '<i class="face face-x onload">')[app.studio]
     with db.con:
         db.con.execute("INSERT INTO CRISIS_EVENT(session_id, turn_idx, source, rule_ids, created_at) VALUES(?,0,'rule','x',?)",
                        (ctl.start(), _utcnow().isoformat()))
     assert "studio calm" in answered("smile") and "class=\"face" not in answered("smile")
+    assert "class=\"face" not in app.on_user("그리고요", s, None, sent.replace(" gone", ""))[app.studio]
+
+
+def test_faces_still_fade_when_motion_is_reduced():
+    """움직임 줄이기 설정이어도 표정은 뚝 바뀌지 않음: 자리가 움직이지 않고 옅어지기만 하는 효과라 남겨 둠."""
+    still = re.findall(r"@media \(prefers-reduced-motion:reduce\) \{([^}]*)\}", look.CSS)
+    assert still and not any(".face" in rule for rule in still)
+    assert "transform" not in "".join(re.findall(r"@keyframes face[^{]*\{.*", look.CSS))
 
 
 def test_every_mood_has_a_face():
     from PIL import Image
     scene = Image.open(look.ASSETS / "scene.webp").size
-    for m in render.MOOD_LABEL:
-        html = render.studio_html(False, m)
-        assert "AI 캐릭터 그림" in html  # 표정이 바뀌어도 AI 표식은 남음
-        if m != "listen":
-            assert f"face-{m}" in html and f".face-{m} " in look.CSS
-            assert Image.open(look.ASSETS / f"face_{m}.webp").size == scene  # 크기가 달라지면 얼굴이 어긋남
-    assert "class=\"face" not in render.studio_html(True, "smile")
+    assert set(render.FACE) == set(render.MOOD_LABEL)
+    for face in (f"{m}_{i}" for m in render.MOOD_LABEL for i in range(1, 9)):
+        html = render.studio_html(False, face)
+        assert "AI 캐릭터 그림" in html and "얼굴" in html  # 표정이 바뀌어도 AI 표식은 남음
+        if face == "listen_1":
+            assert "class=\"face" not in html  # 원래 그림이 듣는 얼굴
+            continue
+        assert f"face-{face}\"" in html and f".face-{face} " in look.CSS
+        assert Image.open(look.ASSETS / f"face_{face}.webp").size == scene  # 크기가 달라지면 얼굴이 어긋남
+    assert "class=\"face" not in render.studio_html(True, "smile_1")
 
 
 def test_old_crisis_talk_has_no_picture(make, monkeypatch):
@@ -236,3 +258,61 @@ def test_send_notes_follow_models():  # 안내 문구가 실제 모델 설정과
     assert "밖으로" in app.send_notes({"turn_model": claude})[0]  # crisis_model이 없으면 turn_model을 씀 (session.py와 같게)
     talk, photo = app.send_notes({"turn_model": claude, "crisis_model": claude})
     assert "밖으로" in talk and photo == app.MSG_10
+
+
+def _face_tool():
+    spec = importlib.util.spec_from_file_location("face_moods", Path(__file__).parents[1] / "docs/tools/face_moods.py")
+    fm = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(fm)
+    return fm
+
+
+def test_smiling_lifts_the_cheeks_and_face_outline_with_the_mouth_corners():
+    fm = _face_tool()
+
+    def lift(mood, x, y):  # 원래 (x, y)에 있던 살이 옮겨 간 자리: 위로, 바깥(왼쪽)으로 몇 픽셀
+        gx, gy = np.meshgrid(np.arange(x - 8, x + 8, .1), np.arange(y - 8, y + 8, .1))
+        px, py = fm.muscles(gx, gy, mood)
+        i = np.unravel_index(np.hypot(px - x, py - y).argmin(), px.shape)
+        return y - gy[i], x - gx[i]
+
+    for mood in fm.MOODS["smile"] + fm.MOODS["glad"]:
+        corner = lift(mood, 645, 304.6)[0]
+        assert corner >= 3.3, mood  # 입꼬리
+        assert lift(mood, 633, 296)[0] >= corner * .45, mood  # 입꼬리 옆 볼의 윤곽
+        assert lift(mood, 628, 278)[1] >= .3, mood  # 밀려 올라온 살로 광대 쪽 윤곽이 도톰해짐
+
+
+def test_smiling_never_makes_the_lips_thicker_than_the_original():
+    fm = _face_tool()
+
+    def lips(mood):  # 입 폭의 20~80% 자리마다 윗입술, 아랫입술의 세로 두께
+        xs = np.arange(636, 700, .5)
+        x, y = np.meshgrid(xs, np.arange(290, 335, .1))
+        px, py = fm.muscles(x, y, mood)
+        if mood.get(12):
+            py = fm.thin(px, py, mood[12])
+        line, top, bot = (np.interp(px, *np.array(c).T) for c in (fm.LIP, fm.LIP_TOP, fm.LIP_BOTTOM))
+        on = (px > 644) & (px < 688)
+        up, low = (on & (py >= top) & (py < line)).sum(0) * .1, (on & (py >= line) & (py < bot)).sum(0) * .1
+        mouth = xs[up + low > .3]
+        at = mouth[0] + np.ptp(mouth) * np.linspace(.2, .8, 5)
+        return np.interp(at, xs, up), np.interp(at, xs, low)
+
+    up0, low0 = lips({})
+    for mood in fm.MOODS["smile"] + fm.MOODS["glad"]:
+        up, low = lips(mood)
+        assert (up < up0).all() and (low < low0 * 1.05).all(), mood
+
+
+def test_smiling_faces_have_no_nasolabial_folds():
+    src = Image.open(Path(__file__).parents[1] / "docs/ref/cha/watermarked_img_6480325412283773695.png").convert("RGB")
+    for face in [f for f in render.FACES if f.startswith(("smile", "glad"))]:
+        im = src.copy()
+        layer = Image.open(look.ASSETS / f"face_{face}.webp")
+        im.paste(layer, mask=layer)
+        g = np.asarray(im.convert("L").filter(ImageFilter.GaussianBlur(1)), float)
+        for x0, x1, y0, y1, most in ((690, 716, 290, 302, 1), (631, 641, 286, 295, 2)):  # 오른쪽 볼, 왼쪽 볼. 올라간 입꼬리가 들어오지 않는 높이까지만 잼
+            v = g[y0:y1, x0:x1]  # 줄마다 양옆보다 가장 어두운 골의 깊이
+            left, right = np.maximum.accumulate(v, 1), np.maximum.accumulate(v[:, ::-1], 1)[:, ::-1]
+            assert (np.minimum(left, right) - v).max(1).mean() <= most, face

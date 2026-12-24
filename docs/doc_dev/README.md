@@ -4,9 +4,9 @@
 
 | 항목 | 내용 |
 |---|---|
-| 문서 버전 | v0.6 |
-| 작성일 | 2026-12-14 01:57 (KST), 수정 2026-12-24 10:33 |
-| 기준 코드 | v0.21.0 |
+| 문서 버전 | v0.11 |
+| 작성일 | 2026-12-14 01:57 (KST), 수정 2026-12-24 11:48 |
+| 기준 코드 | v0.22.3 |
 
 ---
 
@@ -85,6 +85,11 @@ flowchart LR
 
 | 버전 | 일시 | 내용 | 작성자 |
 |---|---|---|---|
+| v0.11 | 2026-12-24 11:48 | v0.22.3 볼까지 함께 웃는 표정을 DESIGN, TS에 반영 | Claude Code |
+| v0.10 | 2026-12-24 11:39 | v0.22.2 팔자주름 없앤 표정을 DESIGN, TS에 반영 | Claude Code |
+| v0.9 | 2026-12-24 11:27 | v0.22.1 웃는 눈꼬리와 입술 두께를 DESIGN, TS에 반영 | Claude Code |
+| v0.8 | 2026-12-24 11:16 | v0.22.0 표정 8가지 변형을 DESIGN, SRS, SDD, TS, RTM에 반영 | Claude Code |
+| v0.7 | 2026-12-24 10:53 | v0.21.1 표정 다듬기를 DESIGN에 반영 | Claude Code |
 | v0.6 | 2026-12-24 10:33 | v0.21.0 표정을 DESIGN, IA, SRS, Model Spec, SDD, TS, RTM에 반영 | Claude Code |
 | v0.5 | 2026-12-24 09:00 | v0.20.0 화면 개편을 DESIGN, IA, SRS, Model Spec, TS, RTM에 반영 | Claude Code |
 | v0.4 | 2026-12-23 21:28 | v0.19.1 결함 수정을 SRS, Model Spec, SDD, TS, RTM, IA에 반영 | Claude Code |

@@ -14,6 +14,7 @@ class TurnResult(BaseModel):
     ai_audio: str | None = None
     offer_tone: bool = False  # 이번에 말투 설정을 제안할지 (사용자 말 4개째, 한 번만)
     mood: str | None = None  # 소절이 반응 상태 (FR-CMP-06), 위기 이력 대화는 None
+    face: str | None = None  # 그 상태의 표정 그림 8가지 가운데 하나 ("smile_3")
     choices: list["Choice"] = []  # 코드가 거른 선택지 칩 (FR-CONV-05, FR-SAFE-11), 위기 턴은 빈 목록
 
 

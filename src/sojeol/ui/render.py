@@ -1,4 +1,5 @@
 """개발자 콘솔 마음 추이(T01)·대화 화면 보조 렌더링. 추이 → Plotly·HTML."""
+import re
 from datetime import datetime, timedelta
 from html import escape as e
 
@@ -144,7 +145,8 @@ BUSY_STEPS = ("위기 신호 다시 확인", "대화 정리 (사실·감정·쟁
 
 # 소절이 반응 상태 (F11 M4, FR-CMP-06): 그림의 얼굴은 그대로 두고 작업실 소품 그림과 글로 상태를 알림
 MOOD_LABEL = {"listen": "듣는 중", "curious": "궁금해요", "think": "정리 중", "worry": "걱정돼요", "glad": "반가워요", "smile": "웃는 중"}
-FACE = {"curious": "궁금해하는", "think": "생각하는", "worry": "걱정하는", "glad": "반기는", "smile": "웃는"}  # 표정 그림이 있는 상태. 듣는 중은 원래 그림
+FACE = {"curious": "궁금해하는", "think": "생각하는", "worry": "걱정하는", "glad": "반기는", "smile": "웃는", "listen": "듣는"}
+FACES = [f"{m}_{i}" for m in FACE for i in range(1, 9) if (m, i) != ("listen", 1)]  # 표정 그림. 듣는 중 1은 원래 그림이라 없음
 _PROP = {
     "listen": '<path d="M9 23v-4a11 11 0 0 1 22 0v4"/><rect x="7" y="22" width="6" height="9" rx="3"/><rect x="27" y="22" width="6" height="9" rx="3"/>',  # 헤드폰
     "curious": '<path d="M15 15a5 5 0 1 1 7 5c-1.5.7-2 1.6-2 3"/><path d="M20 28.5v.1"/>',  # 물음표
@@ -169,12 +171,17 @@ def head_html(name: str, mood: str | None = None, about: bool = False) -> str:
     return f'<div class="sign"><h2>AI {e(name)}</h2>{more}</div>'
 
 
-def studio_html(calm: bool, mood: str | None = None) -> str:
-    """화면 뒤 그림과 소절이의 표정. calm(의존 높음·최근 위기 이력·위기 안내)이면 사람이 없는 책상."""
+def studio_html(calm: bool, face: str | None = None, was: str = "") -> str:
+    """화면 뒤 그림과 소절이의 표정. calm(의존 높음·최근 위기 이력·위기 안내)이면 사람이 없는 책상.
+    was(직전에 보이던 그림)를 주면 그 표정이 뚝 끊기지 않고 서서히 풀림."""
     if calm:
         return '<div class="studio calm" role="img" aria-label="밤 작업실의 빈 책상 그림"></div>'
-    face, look = (f'<i class="face face-{mood}"></i>', f", {FACE[mood]} 얼굴") if mood in FACE else ("", "")
-    return (f'<div class="studio" role="img" aria-label="밤 작업실에서 악보를 쓰는 소절이{look}. AI 캐릭터 그림">{face}<span class="tag" aria-hidden="true">'
+    look = f", {FACE[face.split('_')[0]]} 얼굴" if face else ""
+    layer = f'<i class="face face-{face}"></i>' if face in FACES else ""
+    old = re.search(r'class="face face-(\w+)"', was or "")
+    if old and old[1] in FACES and not layer:
+        layer = f'<i class="face face-{old[1]} gone"></i>'
+    return (f'<div class="studio" role="img" aria-label="밤 작업실에서 악보를 쓰는 소절이{look}. AI 캐릭터 그림">{layer}<span class="tag" aria-hidden="true">'
             'AI 캐릭터 그림</span></div>')
 
 

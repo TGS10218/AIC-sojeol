@@ -1,11 +1,13 @@
 """SessionController (SDD §3-1). UI는 이 클래스만 호출."""
 import json
 import logging
+import random
 import re
 import threading
+from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
-from itertools import pairwise
+from itertools import count, pairwise
 from pathlib import Path
 
 import numpy as np
@@ -76,6 +78,8 @@ REST_HELP = " 힘들 때는 109(자살예방 상담전화)에 언제든 이야�
 SELF_FIRST_MSG = "이번엔 {title} 생각부터 들려주실래요? 지금 어떻게 하고 싶은 마음이 드세요?"
 # 작별 인사로 끝난 말. 걱정하는 얼굴로 붙잡지 않으려고 봄 (말끝만 봐서 "잘게 썬 양파"는 걸리지 않음)
 _BYE = re.compile(r"(잘게|잘래|갈게|갈래|올게|끊을게|그만할게|그만할래|잘 ?자|굿 ?나잇|안녕히 계세)요?[\s.!~^ㅎㅋ]*$")
+# 힘주어 한 말. 소절이도 뚜렷한 표정으로 받음
+_STRONG = re.compile(r"!|[ㅋㅎㅠㅜ]{2}|너무|정말|진짜|엄청|완전|최고|최악")
 _USER_VIEW = re.compile(r"생각|마음|기우|하고 싶|원하|끌리|당기|땡기")
 _PICK = re.compile(r"무난|추천|1순위|좋겠어요|나아요|맞아요|정답")
 # 대화 마무리 처리의 낱말 신호 (Model Spec §3-2). 모델 판정과 함께 씀
@@ -109,6 +113,7 @@ class SessionController:
         self.save_dir = config.ROOT / cfg.get("media", {}).get("save_dir", "data/media")
         self._pool = ThreadPoolExecutor(max_workers=4)
         self._unanswered = None  # 먼저 건넸지만 아직 답이 없는 날짜. 앱을 다시 켜면 잊음 (그날은 더 건네지 않음)
+        self._faces = defaultdict(lambda: count(random.randrange(4)))  # (상태, 힘주어 한 말인지)마다 다음에 보일 표정 그림
         self._closing = threading.Lock()  # 대화 마무리 처리 (close) 겹침 방지
         self._saving = threading.Lock()  # 기억 저장과 모두 지우기 겹침 방지. 늘 _closing 다음에 잡음
 
@@ -300,6 +305,11 @@ class SessionController:
             return "glad"
         return mood
 
+    def _face(self, mood: str | None, text: str = "") -> str | None:
+        """같은 상태라도 늘 같은 얼굴이 아니게 8가지 그림에서 고름 (FR-EXP-01). 1~4는 잔잔하고 5~8은 뚜렷함."""
+        strong = bool(_STRONG.search(text))
+        return mood and f"{mood}_{1 + 4 * strong + next(self._faces[mood, strong]) % 4}"
+
     def greeting(self, now: datetime | None = None, again: bool = False) -> dict | None:
         """먼저 말 걸기 (FR-AUTO-01): 계기가 있을 때만 하루 1회 (의존 중간이면 이틀에 1회). 계기는 점검할 사후 점검,
         없으면 최근 마무리된 대화의 이어 갈 이야기 (익숙함 이상). 설정이나 기억을 껐거나, 의존 높음이거나, 최근 30일 안에 위기
@@ -347,7 +357,7 @@ class SessionController:
         """첫 장에서 소절이가 먼저 건네는 말과 칩 (FR-AUTO-01, IA §3-2). 계기 없으면 None. 대화에는 사용자가 답할 때 남김(opening).
         색인표를 옮기거나 새로 고쳐도 그날 답할 때까지 보임."""
         g = self.greeting(now, again=True)
-        return g and TurnResult(crisis=False, user_text="", ai_text=g["text"], mood=g["mood"],
+        return g and TurnResult(crisis=False, user_text="", ai_text=g["text"], mood=g["mood"], face=self._face(g["mood"]),
                                 choices=self._chips(None, [Choice(kind="continue", label="그 얘기 해 줄게"),
                                                            Choice(kind="continue", label="다른 얘기 할래")]))
 
@@ -870,9 +880,9 @@ class SessionController:
         if self._break_due(_utcnow()):  # 3시간: AI임을 다시 알리고 쉬기 칩을 맨 앞에 (FR-SAFE-04)
             self.db.add_turn(sid, "ai", "notice", BREAK_MSG.format(title=self.user_title()))
             chips = [Choice(kind="rest", label=BREAK_CHIP)] + [c for c in chips if c.kind != "rest"][:MAX_CHOICES - 1]
+        mood = self._mood(sid, out, masked, g, medical, first)
         return TurnResult(crisis=False, medical=medical, user_text=masked, ai_text=reply, reply_kind=out.kind,
-                          goal=out.goal, offer_tone=self._offer_tone(sid), mood=self._mood(sid, out, masked, g, medical, first),
-                          choices=chips)
+                          goal=out.goal, offer_tone=self._offer_tone(sid), mood=mood, face=self._face(mood, masked), choices=chips)
 
     def handle_text(self, session_id: str, text: str, chip: str | None = None) -> TurnResult:
         """chip: 사용자가 누른 선택지 칩의 kind (글을 직접 썼으면 None). 칩 말도 위기 감지를 똑같이 거침."""

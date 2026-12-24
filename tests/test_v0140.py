@@ -44,6 +44,20 @@ def test_mood_follows_what_was_said(make):
         assert ctl.handle_text(sid, "오늘 있었던 일이에요").mood == mood
 
 
+def test_face_varies_and_follows_how_strongly_the_user_speaks(make):
+    """같은 감정이라도 표정 그림은 8가지. 담담한 말에는 잔잔한 1~4, 힘주어 한 말에는 뚜렷한 5~8이 겹치지 않게 돌아가며 나옴."""
+    ctl, db, fake = make()
+    sid = ctl.start()
+    for mood in ("smile", "worry"):
+        fake.mood = mood
+        calm = [ctl.handle_text(sid, "오늘 있었던 일이에요").face for _ in range(5)]
+        strong = [ctl.handle_text(sid, t).face for t in ("오늘 진짜 놀랐어요", "발표가 끝났어요!", "저 붙었어요ㅎㅎ", "너무 오래 걸렸어요")]
+        assert set(calm[:4]) == {f"{mood}_{i}" for i in (1, 2, 3, 4)} and calm[4] == calm[0]
+        assert set(strong) == {f"{mood}_{i}" for i in (5, 6, 7, 8)}
+    db.add_crisis_event(sid, None, "rule", [], None)
+    assert ctl.handle_text(sid, "괜찮아졌어요").face is None
+
+
 def test_hard_story_first_is_not_met_with_a_glad_face(make):
     ctl, db, fake = make()
     db.set_profile(relationship_stage="familiar")

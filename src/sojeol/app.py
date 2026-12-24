@@ -328,7 +328,7 @@ with gr.Blocks(title=f"소절이 v{VERSION}") as demo:
     def hello() -> dict:
         """첫 장에서 소절이가 먼저 건네는 말 (FR-AUTO-01). 계기가 없으면 늘 있는 한마디."""
         op = ctl.hello()
-        return {greet: op, says: render.says_html(op.ai_text), studio: render.studio_html(ctl.calm(), op.mood),
+        return {greet: op, says: render.says_html(op.ai_text), studio: render.studio_html(ctl.calm(), op.face),
                 **chips_upd(op.choices)} if op else {greet: None}
 
     def talk(s, extra: dict | None = None) -> dict:
@@ -360,7 +360,7 @@ with gr.Blocks(title=f"소절이 v{VERSION}") as demo:
         return go("chat", {sid: s, chatbot: view, goal_btn: gr.update(visible=ctl.awaiting_goal(s)),
                            med_btn: gr.update(visible=bool(r.medical)), med_cat: r.medical,
                            tone_card: gr.update(visible=r.offer_tone), head: head_view(r.mood),
-                           studio: render.studio_html(ctl.calm() or ctl.mood(s) is None, r.mood),
+                           studio: render.studio_html(ctl.calm() or ctl.mood(s) is None, r.face),
                            **chips_upd(r.choices)})
 
     def on_med(cat):
@@ -430,12 +430,13 @@ with gr.Blocks(title=f"소절이 v{VERSION}") as demo:
         if waiting and (text or "").strip():
             gr.Info("앞에 보낸 말에 답하는 중이에요. 답이 오면 다시 보내 주세요.", title="아직 보내지 않았어요", duration=5)
 
-    def on_user(text, cur, said):
+    def on_user(text, cur, said, shown=""):
         """사용자의 말을 먼저 적고, 답을 기다리는 동안 칩을 숨김. 첫 장에서 적었으면 여기서 대화가 열림."""
         s = alive(cur)
         if said:
             ctl.opening(s, said=said)
-        return go("chat", {sid: s, box: "", to_send: text, chatbot: chat_view(s, [{"speaker": "user", "kind": "text", "text": text, "at": None}, TYPING])})
+        return go("chat", {sid: s, box: "", to_send: text, chatbot: chat_view(s, [{"speaker": "user", "kind": "text", "text": text, "at": None}, TYPING]),
+                           studio: render.studio_html(ctl.calm() or ctl.mood(s) is None, was=shown)})
 
     def split_rested(s):
         """창을 닫지 않고 쉬었다 이어 말하면, 쉬기 전까지를 뒤에서 따로 마무리함 (의존 신호를 말한 날에 셈, FR-CONV-02)."""
@@ -791,7 +792,7 @@ with gr.Blocks(title=f"소절이 v{VERSION}") as demo:
             *((b.click, b, lambda s, t, ks, i=i: on_reply(s, t, ks[i] if i < len(ks) else None), [chip_kinds]) for i, b in enumerate(chip_btns))):
         sent = trig(can_send, [src, to_send], None, show_progress="hidden", queue=False)
         sent.failure(on_blocked, [src, to_send], None, show_progress="hidden")  # 큐를 거쳐야 안내가 화면에 뜸
-        answered = sent.success(on_user, [src, sid, greet], [*ALL, to_send], show_progress="hidden", queue=False).then(
+        answered = sent.success(on_user, [src, sid, greet, studio], [*ALL, to_send], show_progress="hidden", queue=False).then(
             answer, [sid, to_send, *more], reply, show_progress="hidden")
         shown = answered.then(show, [reply, sid, where], ALL, show_progress="hidden")  # 답이 온 순간의 대화와 화면을 다시 읽음
         for ended in (answered.failure, shown.failure, shown.then):  # 오류로 끝나면 .then은 불리지 않음. 그때도 다음 글을 보낼 수 있게 비움

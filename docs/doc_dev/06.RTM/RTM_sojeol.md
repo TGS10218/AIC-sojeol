@@ -3,8 +3,8 @@
 | 항목 | 내용 |
 |---|---|
 | 영문 명칭 | Requirements Traceability Matrix (RTM) |
-| 문서 버전 | v0.8 (초안) |
-| 작성일 | 2026-12-14 01:58 (KST), 수정 2026-12-24 10:33 |
+| 문서 버전 | v0.9 (초안) |
+| 작성일 | 2026-12-14 01:58 (KST), 수정 2026-12-24 11:16 |
 | 작성자 | Claude Code |
 | 기준 문서 | PRD v0.4, SRS v0.4, Model Spec v0.3, SDD v0.4, TS v0.8, IA v0.3 |
 
@@ -48,7 +48,7 @@
 | FR-EMO-02 | F4 | | `prompts/persona.md`, `turn_reply.md` | 축 4 | |
 | FR-EMO-03 | F4 | | `prompts/persona.md` | 축 4 `heavy` | |
 | FR-EMO-04 | F4 | | `prompts/persona.md` | 축 1·4 채점 기준 | |
-| FR-EXP-01 | F5 | §2-1 | `models.py` `TurnReplyOut.mood`, `session.py` `_mood`, `calm`, `prompts/turn_reply.md`, `ui/render.py`, `ui/look.py` | `test_v0140.py`, `test_look.py`, `eval/mood_run.py` | FR-CMP-06 |
+| FR-EXP-01 | F5 | §2-1 | `models.py` `TurnReplyOut.mood`, `session.py` `_mood`, `_face`, `calm`, `prompts/turn_reply.md`, `ui/render.py`, `ui/look.py` | `test_v0140.py`, `test_look.py`, `eval/mood_run.py` | FR-CMP-06 |
 | FR-EXP-02 | F5 | §4-3 | `prompts/persona.md` | 축 5 | |
 | FR-EXP-03 | F5 | | `voice/tts.py` | 기존 UT | FR-TTS-01 |
 | FR-AUTO-01 | F6 | §3-3 | `session.py` `greeting`·`hello`·`opening`·`_may_raise`, `memory.py` `is_health`, `app.py` 첫 장 | `test_v0140.py`, `test_proactive.py` | FR-CMP-07 |
@@ -103,6 +103,7 @@
 
 | 버전 | 일시 | 내용 | 작성자 |
 |---|---|---|---|
+| v0.9 | 2026-12-24 11:16 | v0.22.0: FR-EXP-01에 표정 그림을 고르는 코드 연결 | Claude Code |
 | v0.8 | 2026-12-24 10:33 | v0.21.0: FR-EXP-01 표정의 코드·평가 연결 | Claude Code |
 | v0.7 | 2026-12-24 09:00 | v0.20.0: FR-AUTO-01, FR-SAFE-03의 코드·테스트 연결 | Claude Code |
 | v0.6 | 2026-12-23 21:28 | v0.19.1: FR-CONV-02, FR-MEM-04, FR-AUTO-01, FR-SAFE-04·06의 코드·테스트 연결 | Claude Code |

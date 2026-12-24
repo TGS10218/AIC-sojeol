@@ -6,7 +6,7 @@ from pathlib import Path
 
 import gradio as gr
 
-from sojeol.ui.render import FACE
+from sojeol.ui.render import FACES
 
 ASSETS = Path(__file__).parent / "assets"
 FAVICON = str(ASSETS / "favicon.png")  # 음표. 얼굴은 위기 이력·의존 높음일 때 빼야 하는데 탭 아이콘은 바꿀 수 없음
@@ -73,7 +73,7 @@ html, body, gradio-app {background:#0F1824 !important}
 </style>"""
 
 CSS = (":root {color-scheme:light; " + "".join(f"--{k}:{v}; " for k, v in COLORS.items())
-       + f"--serif:{SERIF}; " + "".join(f"--img-{n}:url({_data_uri(n + '.webp')}); " for n in ("scene", "desk", *(f"face_{m}" for m in FACE)))
+       + f"--serif:{SERIF}; " + "".join(f"--img-{n}:url({_data_uri(n + '.webp')}); " for n in ("scene", "desk", *(f"face_{f}" for f in FACES)))
        + "--side:clamp(430px, 43vw, 660px); --strip:32dvh}\n")
 
 CSS += """
@@ -95,8 +95,10 @@ h1, h2, h3, p, li {word-break:keep-all; overflow-wrap:anywhere}
 .studio.calm {--at:30% 40%; --edge:30%; right:calc(var(--side) + 40px); background-image:var(--img-desk)}
 .studio::after {content:""; position:absolute; inset:0; background:linear-gradient(to left, var(--night), rgba(15,24,36,0) var(--edge)), linear-gradient(to top, rgba(15,24,36,.92), rgba(15,24,36,0) 34%)}
 /* 표정: 작업실 그림과 크기·자리가 같은 투명 그림을 겹침. 살짝 스며들듯 바뀜 */
-.studio .face {position:absolute; inset:0; background-position:var(--at); background-size:var(--fit); background-repeat:no-repeat; animation:face .5s ease-out}
+.studio .face {position:absolute; inset:0; background-position:var(--at); background-size:var(--fit); background-repeat:no-repeat; animation:face .7s ease-in-out}
+.studio .gone {opacity:0; animation-name:face-gone}
 @keyframes face {from {opacity:0}}
+@keyframes face-gone {from {opacity:1}}
 .studio .tag {position:absolute; z-index:1; top:28px; left:32px; padding:.25rem .6rem; border-radius:3px; font-size:.8rem; font-weight:700; background:var(--night); color:var(--celadon)}
 .sign {position:fixed; left:32px; bottom:30px; max-width:calc(100vw - var(--side) - 150px)}
 .sign, .sign * {color:var(--cream) !important}
@@ -175,6 +177,6 @@ h1.says.long {font-size:1.3rem; line-height:1.6; letter-spacing:-.01em}
 /* 휴대폰의 대화 화면: 표정을 읽을 수 있게 얼굴 쪽으로 가까이 */
 @media (max-width:560px) {.room:has(~ .sheet .talk) .studio:not(.calm) {--at:44% 25%; --fit:auto 190%}}
 @media (max-height:520px) {.sheet, .room {--strip:92px !important} .first {padding-top:16px} .sign p {display:none}}
-@media (prefers-reduced-motion:reduce) {.first, .talk, .page, .studio .face {animation:none}}
+@media (prefers-reduced-motion:reduce) {.first, .talk, .page {animation:none}}
 """
-CSS += "".join(f".studio .face-{m} {{background-image:var(--img-face_{m})}}\n" for m in FACE)
+CSS += "".join(f".studio .face-{f} {{background-image:var(--img-face_{f})}}\n" for f in FACES)
