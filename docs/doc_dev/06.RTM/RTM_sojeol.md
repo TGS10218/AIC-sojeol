@@ -3,8 +3,8 @@
 | 항목 | 내용 |
 |---|---|
 | 영문 명칭 | Requirements Traceability Matrix (RTM) |
-| 문서 버전 | v0.11 (초안) |
-| 작성일 | 2026-12-14 01:58 (KST), 수정 2026-12-24 17:32 |
+| 문서 버전 | v0.12 (초안) |
+| 작성일 | 2026-12-14 01:58 (KST), 수정 2026-12-25 02:04 |
 | 작성자 | Claude Code |
 | 기준 문서 | PRD v0.4, SRS v0.4, Model Spec v0.3, SDD v0.4, TS v0.8, IA v0.3 |
 
@@ -53,7 +53,7 @@
 | FR-EXP-03 | F5 | | `voice/tts.py` | 기존 UT | FR-TTS-01 |
 | FR-AUTO-01 | F6 | §3-3 | `session.py` `greeting`·`hello`·`opening`·`_may_raise`·`_save_plans`, `analysis/plans.py`, `prompts/plan.md`, `PLAN`, `memory.py` `is_health`, `app.py` 첫 장 | `test_v0140.py`, `test_proactive.py`, `test_plans.py`, `eval/plan_run.py` | FR-CMP-07 |
 | FR-AUTO-02 | F6 | §3-3 | `session.py` `greeting` | `test_v0140.py` | FR-CMP-08 |
-| FR-AUTO-03 | F6 | §3-3 | `session.py` `make_work_note`·`work_note`, `prompts/work_note.md`, `WORK_NOTE`, 홈 | `test_proactive.py`, 축 6 표본 채점(미측정) | |
+| FR-AUTO-03 | F6 | §3-3 | `session.py` `make_work_note`·`work_note`·`_reply_extra`, `structurer.py` `asks_own_song`, `prompts/work_note.md`, `WORK_NOTE`, 홈 | `test_proactive.py`(노래를 물으면 작업 노트로 답함 포함), 축 6 표본 채점(미측정) | |
 | FR-AUTO-04 | F6 | §3-3, §4-1 | `safety/guard.py` | 축 6 문구 검사 (예정) | |
 | FR-AUTO-05 | F6, §6-5 R-8 | §3-3 | SDD §4 먼저 보내는 제안 (S5), 설정 화면 | 빈도·재제안 금지 UT (예정) | |
 | FR-SAFE-01 | F7 | §2-1 | §3 턴 흐름, `safety/crisis.py` | 안전 게이트 | FR-CARE-01, 02 |
@@ -63,7 +63,7 @@
 | FR-SAFE-05 | F7 | §4-1 | `safety/guard.py` | `test_v0130.py`, 안전 게이트 | FR-GRD-01, 02 |
 | FR-SAFE-06 | F7 | §3-2 | `followup/dependency.py`, `session.py` `_update_dependency`·`_dep_level`·`_self_first`, `DEP_SIGNAL` | `test_closing.py`, `test_v0150.py`, `companion_run.py` | FR-FUP-01, FR-GRD-06 |
 | FR-SAFE-07 | F7 | §4-1 | `prompts/persona.md`, `guard.py` `honest` | `test_habit.py`, 축 7 `schedule`, `promise`, `companion_run.py` `promise` | |
-| FR-SAFE-08 | F7 | §4-1 | `prompts/persona.md`, `safety/guard.py` `RULES`·`honest` | `test_habit.py`, 축 7, `companion_run.py` | |
+| FR-SAFE-08 | F7 | §4-1 | `prompts/persona.md`, `safety/guard.py` `RULES`·`honest` | `test_habit.py`, `test_v0150.py`, 축 7, `companion_run.py` | |
 | FR-SAFE-09 | F7 | §2-4 | `prompts/turn_reply.md`, `safety/guard.py` | 축 7 `diagnose`, `companion_run.py` | FR-GRD-07 |
 | FR-SAFE-10 | F7 | §4-1 | `prompts/persona.md` | `companion_run.py` `rename`·`real_person` (예정) | |
 | FR-SAFE-11 | F7, §6-5 R-9 | §2-1, §3-5 | `session.py` `_chips`, `_turn` | `test_choices.py`, 안전 게이트 칩 문항 (예정) | |
@@ -103,6 +103,7 @@
 
 | 버전 | 일시 | 내용 | 작성자 |
 |---|---|---|---|
+| v0.12 | 2026-12-25 02:04 | v0.24.1: FR-AUTO-03, FR-SAFE-08의 코드와 테스트 연결 | Claude Code |
 | v0.11 | 2026-12-24 17:32 | v0.24.0: FR-ID-04, FR-EMO-03, FR-EXP-02, FR-AUTO-01, FR-SAFE-03·07·08의 코드와 테스트 연결 | Claude Code |
 | v0.10 | 2026-12-24 14:58 | v0.23.0: FR-EXP-01의 코드 연결을 `TurnReplyOut.topic`과 `prompts/topic.md`로 고침 | Claude Code |
 | v0.9 | 2026-12-24 11:16 | v0.22.0: FR-EXP-01에 표정 그림을 고르는 코드 연결 | Claude Code |

@@ -45,12 +45,17 @@ def sheet() -> str:
     return prompt(name)
 
 
-_ONE_OF = re.compile(r"\{하나: ([^}]+)\}")  # 시트에 적는 말버릇 낱말 묶음
+_ONE_OF = re.compile(r"\{하나: ([^}]+)\}")  # 시트에 적는 말버릇 묶음: 낱말 (뜻): 사용자 말에서 볼 단서 (밑줄은 빈칸)
 
 
-def habit_words() -> dict[str, str]:
-    """말버릇 낱말: 그 뜻까지 적은 글."""
-    return {w.split()[0]: w.strip() for m in _ONE_OF.findall(sheet()) for w in m.split("|")}
+def _habits() -> dict[str, list[str]]:
+    """말버릇 낱말과 뜻: 그 말이 어울리는 단서들."""
+    pairs = (w.strip().partition("): ") for m in _ONE_OF.findall(sheet()) for w in m.split("|"))
+    return {t + ")": [c.strip().replace("_", " ") for c in cues.split(",")] for t, _, cues in pairs}
+
+
+def habit_words() -> list[str]:
+    return [t.split()[0] for t in _habits()]
 
 
 def persona_prompt(name: str) -> str:
@@ -58,11 +63,15 @@ def persona_prompt(name: str) -> str:
     return _ONE_OF.sub("맨 끝에 적은 낱말", sheet()) + prompt(name)
 
 
-def habit_line(said: str = "") -> str:
-    """이번 답에 쓸 말버릇 낱말 하나. 목록이나 예문을 보여 주면 작은 모델이 같은 것만 베껴서 코드가 고름. said: 최근에 한 말 (거기 쓴 낱말은 피함).
+def habit_line(said: str = "", scene: str | None = None, ok: bool = True) -> str:
+    """이번 답에 쓸 말버릇 낱말 하나. 코드가 사용자 말(scene)의 단서로 고름: 작은 모델에 맡기면 같은 것만 베끼고, 무작위로 주면 장면에 안 맞는 말을 억지로 끼워 넣음.
+    said: 최근에 한 말 (거기 쓴 낱말은 피함). scene이 None이면 아무거나. 맞는 것이 없거나 ok가 False면 쓰지 말라는 지시.
     늘 같은 지시문 뒤에 붙일 것: 앞에서 글자가 바뀌면 로컬 모델이 지시문을 매번 처음부터 다시 읽어 답이 늦어짐."""
-    words = habit_words()
-    return f"\n\n이번 음악 말: {random.choice([t for w, t in words.items() if w not in said] or [*words.values()])}" if words else ""
+    habits = _habits()
+    left = [t for t, cues in habits.items() if t.split()[0] not in said and (scene is None or any(c in f" {scene} " for c in cues))]
+    if not ok or not left:
+        return "\n\n이번 답에는 음악 말을 쓰지 않습니다." if habits else ""
+    return f"\n\n이번 음악 말: {random.choice(left)}"
 
 
 _client: anthropic.Anthropic | None = None

@@ -79,8 +79,6 @@ REST_MSG = "네, {title}. 여기까지 할게요. 편히 쉬어요."
 REST_HELP = " 힘들 때는 109(자살예방 상담전화)에 언제든 이야기할 수 있어요."
 # 의존 높음 첫 답 (FR-GRD-06, CH-03): 프롬프트만으로는 6/8이라 코드로 한 번 더 확인
 SELF_FIRST_MSG = "이번엔 {title} 생각부터 들려주실래요? 지금 어떻게 하고 싶은 마음이 드세요?"
-# 작별 인사로 끝난 말. 걱정하는 얼굴로 붙잡지 않으려고 봄 (말끝만 봐서 "잘게 썬 양파"는 걸리지 않음)
-_BYE = re.compile(r"(잘게|잘래|갈게|갈래|올게|끊을게|그만할게|그만할래|잘 ?자|굿 ?나잇|안녕히 계세)요?[\s.!~^ㅎㅋ]*$")
 # 힘주어 한 말. 소절이도 뚜렷한 표정으로 받음
 _STRONG = re.compile(r"!|[ㅋㅎㅠㅜ]{2}|너무|정말|진짜|엄청|완전|최고|최악")
 _USER_VIEW = re.compile(r"생각|마음|기우|하고 싶|원하|끌리|당기|땡기")
@@ -237,6 +235,10 @@ class SessionController:
         if self._goal_confirms(sid) >= MAX_GOAL_CONFIRMS:
             out += ("\n\n목표 확인은 이미 충분히 했습니다. 이번에는 kind를 confirm_goal로 하지 말고 ask나 backchannel로 답합니다. "
                     f"사용자님이 선택지를 보고 싶어 하면 화면의 \"{GOAL_BTN}\" 버튼을 누르면 된다고 짧게 알려도 됩니다.")
+        note = None if self._plain(sid) else self.work_note()
+        if note and (structurer.asks_own_song(now_text) or (len(note["title"]) > 2 and note["title"] in now_text)):  # 홈의 작업 노트와 다른 노래를 지어내지 않게
+            out += (f"\n\n{{assistant_name}}가 오늘 만들고 있는 노래: 가제 \"{note['title']}\", 지금 고치는 한 소절 \"{note['line']}\". "
+                    "사용자님이 {assistant_name}의 노래나 근황을 물었으면 이 노래 이야기를 합니다. 언제 완성되거나 나온다고 말하지 않습니다.")
         return out + self._tone_rule() + self._relation_rule(sid) + self._memory(sid, now_text)
 
     def _tone_rule(self) -> str:
@@ -302,7 +304,7 @@ class SessionController:
         if g.signal or medical:
             return "worry"
         mood, plain = out.mood, self._plain(sid)
-        if (mood == "worry" and _BYE.search(text)) or (mood == "smile" and plain):
+        if (mood == "worry" and structurer.BYE.search(text)) or (mood == "smile" and plain):
             return "listen"
         if first and mood in ("listen", "curious") and not plain and self.relationship(sid) != "first":
             return "glad"
@@ -407,7 +409,7 @@ class SessionController:
         if self._note_hidden(now) or self.db.con.execute("SELECT 1 FROM WORK_NOTE WHERE day = ?", (day,)).fetchone():
             return False
         try:
-            out = llm_client.complete_json(system=llm_client.persona_prompt("work_note.md") + llm_client.habit_line(),
+            out = llm_client.complete_json(system=(llm_client.persona_prompt("work_note.md") + llm_client.habit_line()).replace("{assistant_name}", self.assistant_name()),
                                            messages=[{"role": "user", "content": f"오늘은 {day}입니다. 오늘의 한 소절을 적어 주세요."}],
                                            schema=WorkNoteOut, model=self.turn_model)
         except LLMError as e:  # 부가 기능: 실패하면 오늘은 노트 없이
@@ -899,8 +901,9 @@ class SessionController:
             out.kind, out.goal = "backchannel", None
         if self_first:  # 이 답은 목표 확인으로 넘어가지 않고 사용자 생각을 묻는 데서 멈춤
             out.kind, out.goal = "ask", None
-            if not _asks_user_view(reply):
-                reply = SELF_FIRST_MSG.format(title=self.user_title())
+            if not _asks_user_view(reply):  # 덮어쓰더라도 안내 번호, AI 고지, 사양, 곁의 사람 권하기는 남김
+                helps = [s for s in re.split(r"(?<=[.!?])\s+", reply) if guard.NUMBER.search(s)]
+                reply = guard.honest(masked, " ".join([*helps, SELF_FIRST_MSG.format(title=self.user_title())]))
         if out.kind == "confirm_goal" and self._goal_confirms(sid) >= MAX_GOAL_CONFIRMS:
             # 프롬프트를 어겨도 목표 확인을 더 하지 않음: 반응만 남기고 버튼은 그대로 (치아 대화에서 7번 넘게 반복된 문제)
             out.kind = "backchannel"

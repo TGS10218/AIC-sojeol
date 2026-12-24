@@ -69,6 +69,6 @@ def generate(structure: StructureOut, values: list[str], past_followups: list[st
         lines.append("지난 추천을 실행해 본 기록:\n- " + "\n- ".join(past_followups))
     if similar_cases:
         lines.append("유사 사례 패턴:\n- " + "\n- ".join(similar_cases))
-    system = (llm.persona_prompt("mindset.md") + llm.habit_line() + extra).replace("{assistant_name}", assistant_name).replace("사용자님", user_title)
+    system = (llm.persona_prompt("mindset.md") + llm.habit_line(ok=False) + extra).replace("{assistant_name}", assistant_name).replace("사용자님", user_title)
     return llm.complete_json(system=system, messages=[{"role": "user", "content": "\n".join(lines)}],
                              schema=OptionsOut, model=model, effort="medium")

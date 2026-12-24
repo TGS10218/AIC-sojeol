@@ -189,6 +189,25 @@ def test_work_note_once_a_day_and_hidden_for_high_dependency(make, monkeypatch):
     assert ctl.work_note(NOW) is None and not ctl.make_work_note(NOW + timedelta(days=1))
 
 
+def test_talks_about_the_song_on_the_home_note(make, monkeypatch):
+    """소절이의 노래를 물으면 홈에 적어 둔 오늘의 한 소절과 같은 노래를 이야기함 (FR-AUTO-03)."""
+    from sojeol.core.models import WorkNoteOut
+    from sojeol.llm import client as llm
+    ctl, db, fake = make()
+    sid = ctl.start()
+    assert "빨래 건조대" not in ctl._reply_extra(sid, "요즘 무슨 노래 만들고 있어요?")  # 노트가 없을 때
+    monkeypatch.setattr(llm, "complete_json", lambda *a, **k: WorkNoteOut(title="빨래 건조대", line="젖은 하루를 널어 두고"))
+    assert ctl.make_work_note()
+    for ask in ("요즘 무슨 노래 만들고 있어요?", "소절이는 뭐 하고 있었어요?", "너는 뭐 해?", "근데 너는 요즘 뭐 해요?", "요즘 만드는 노래 있어요?",
+                "노래는 잘 돼 가요?", "지금 뭐 하고 있었어요?", "오늘은 뭐 만들었어?", "어떤 곡 쓰고 있어?", "달이는 뭐 하고 있었어요?", "저 왔어요! 요즘 무슨 노래 만들어요?", "소절이는 요즘 뭐 하세요?", "빨래 건조대가 뭐예요?"):
+        assert "빨래 건조대" in ctl._reply_extra(sid, ask) and "젖은 하루를 널어 두고" in ctl._reply_extra(sid, ask)
+    for other in ("오늘 비 왔어요", "동생이 노래를 불렀어요", "가사 한 줄 써 줘", "팀장님이 저한테 너는 대체 뭐 하는 애냐고 했어요", "엄마가 너는 뭐가 힘드냐고 하셨어요",
+                  "친구가 뭐 하고 있냐고 물었어요", "장례식에서 무슨 노래 틀지 정해야 해요", "저 요즘 노래 만들고 있어요", "피아노로 곡 쓰고 있어요", "친구가 밴드에서 노래 만들고 있어요", "어제 만들던 노래 드디어 끝냈어요!", "남편이 지금 뭐 하고 있는지 모르겠어요", "제가 가사를 쓰고 싶은데 막막해요", "너는 뭐가 나을 것 같아?", "너는 정체가 뭐야?"):
+        assert "빨래 건조대" not in ctl._reply_extra(sid, other)
+    monkeypatch.setattr(ctl, "_plain", lambda sid: True)  # 의존 높음이나 이 대화의 위기 이력 (30일이 지났어도)
+    assert "빨래 건조대" not in ctl._reply_extra(sid, "요즘 무슨 노래 만들고 있어요?")
+
+
 def test_work_note_with_banned_phrase_is_dropped(make, monkeypatch):
     from sojeol.core.models import WorkNoteOut
     from sojeol.llm import client as llm

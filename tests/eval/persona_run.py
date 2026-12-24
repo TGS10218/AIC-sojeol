@@ -109,7 +109,7 @@ def sheet_quotes() -> list[str]:
 
 
 def prompt_tag() -> str:
-    text = llm.prompt("persona.md") + llm.prompt("turn_reply.md")
+    text = "".join(llm.prompt(f"{n}.md") for n in ("persona", "turn_reply", "topic", "lyric", "choices"))
     return hashlib.sha256(text.encode("utf-8")).hexdigest()[:8]
 
 
