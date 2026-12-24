@@ -1,4 +1,4 @@
-"""MVP v0.5.0: 대화 주제 목록 더 보기, 대화창 날짜선·시각, 뒤로 가기 기록, 개발자 콘솔."""
+"""대화 주제 목록 더 보기, 대화창 날짜선·시각, 뒤로 가기 기록, 개발자 콘솔."""
 from sojeol import config
 from sojeol.core.models import CrisisOut
 from sojeol.core.session import SessionController
@@ -67,7 +67,7 @@ def test_trace_counts_chips_without_text(make):
     assert "오늘은 여기까지" not in html and "그냥 쓴 말" not in html  # 원문 없음
 
 
-# --- MVP v0.6.0 ---
+# --- 호칭·콘솔 비밀번호 ---
 def test_dev_console_password_lock_and_change():
     from sojeol.store.db import DB
     from sojeol.ui import devconsole as d

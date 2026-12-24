@@ -41,6 +41,11 @@ class MemoryOut(BaseModel):
     health: bool = False  # 건강·위기 이야기가 있었으면 true (Model Spec §3-3: 소절이가 먼저 꺼내지 않음)
 
 
+class PlanOut(BaseModel):
+    who: Literal["사용자", "다른 사람", "모름"]  # 그 일을 직접 하는 사람. 이름보다 먼저 고르게 해야 남의 일을 거름
+    what: str | None = Field(max_length=20)  # 사용자가 앞으로 겪을 일의 이름 ("면접"). 물을 일이 아니면 null
+
+
 class WorkNoteOut(BaseModel):
     # 소절이 작업 노트 (FR-AUTO-03): 오늘 만든 노래 한 소절. 홈에 놓아 두기만 함 (알림 없음)
     title: str = Field(max_length=20)
@@ -54,20 +59,29 @@ class Choice(BaseModel):
     label: str
 
 
+# 사용자의 마지막 말이 무엇에 관한 말인지 -> 소절이의 표정 (FR-EXP-01)
+TOPIC_MOOD = {"힘든 일": "worry", "좋은 일": "smile", "고르기나 만들기": "think", "뜻밖의 일": "curious", "담담한 사실": "listen"}
+
+
 class TurnReplyOut(BaseModel):
+    # 답보다 먼저 고르게 맨 앞에 둠: 뒤에 두면 앞 이야기에 끌려 틀림. 필수 칸: 선택 칸이면 Gemma가 거의 비워 둠
+    topic: Literal[tuple(TOPIC_MOOD)]
     reply: str
+    lyric: str | None  # 새로 지은 가사 한 줄 (FR-EXP-02). 붙일지는 코드가 정함 (structurer.finish)
     kind: Literal["ask", "backchannel", "confirm_goal"]
     goal: str | None
     image_caption: str | None
-    # 답을 말할 때의 얼굴 (FR-EXP-01). 답을 쓴 뒤에 고르게 reply 뒤에 둠. 필수 칸: 선택 칸이면 Gemma가 거의 비워 둠
-    mood: Literal["listen", "smile", "curious", "think", "worry"]
     choices: list[Choice] = []  # 선택 칸: 칩은 가끔만, 대부분의 턴은 빈 목록 (2026-12-15 사용자 결정)
+
+    @property
+    def mood(self) -> str:
+        return TOPIC_MOOD[self.topic]
 
 
 TurnResult.model_rebuild()  # TurnResult.choices가 뒤에 정의된 Choice를 가리킴
 
 
-# 감정 분류 27종: Cowen & Keltner (2017)의 27가지 감정 범주를 한국어로 옮김 (MVP v0.7.0)
+# 감정 분류 27종: Cowen & Keltner (2017)의 27가지 감정 범주를 한국어로 옮김
 EMOTIONS = ("감탄", "흠모", "미적 감상", "즐거움", "분노", "불안", "경외", "어색함", "지루함", "평온", "혼란", "갈망",
             "혐오", "공감의 아픔", "황홀", "신남", "두려움", "공포", "흥미", "기쁨", "그리움", "안도", "설렘", "슬픔",
             "만족", "성적 욕구", "놀람")
@@ -154,7 +168,7 @@ class OptionItem(BaseModel):
     axes: Axes  # SDD는 dict[str, int], 구조화 출력이 키를 지키도록 모델로 고정
     reason: str
     obvious: bool = False  # 대화만 봐도 누구나 떠올릴 뻔한 조언이면 True → 코드가 순위를 낮춤
-    # 항목이 가리키는 방향. 같은 방향끼리는 사용자에게 한 조언으로 묶여 보이므로 코드가 겹침을 줄임 (MVP v0.7.0)
+    # 항목이 가리키는 방향. 같은 방향끼리는 사용자에게 한 조언으로 묶여 보이므로 코드가 겹침을 줄임
     direction: Literal[DIRECTIONS]
 
 

@@ -12,8 +12,8 @@ def score(axes: Axes, values: list[str], value_weight: float = 1.5,
           axis_mult: dict[str, float] | None = None) -> tuple[float, str]:
     boosted = {VALUE_AXIS[v] for v in values if v in VALUE_AXIS}
     w = {k: value_weight if k in boosted else 1.0 for k in AXES}
-    w["long_term"] *= long_term_weight  # 당장 편한 것보다 1년 뒤 이득을 더 쳐줌 (MVP v0.6.0)
-    for k, m in (axis_mult or {}).items():  # 사후 점검으로 배운 사용자별 축 가중치 (MVP v0.7.0)
+    w["long_term"] *= long_term_weight  # 당장 편한 것보다 1년 뒤 이득을 더 쳐줌
+    for k, m in (axis_mult or {}).items():  # 사후 점검으로 배운 사용자별 축 가중치
         w[k] *= m
     n = {k: (getattr(axes, k) - 1) / 4 for k in AXES}
     fit = sum(w[k] * n[k] for k in AXES) / sum(w.values())
@@ -31,7 +31,7 @@ def rank(options: list[OptionItem], values: list[str], obvious_penalty: float = 
     # 순위용 점수 = regret + 뻔한 조언 벌점 (표시하는 후회 점수는 그대로) → value_fit 높은 쪽 → LLM 출력 순서
     scored.sort(key=lambda t: (t[0][0] + (obvious_penalty if t[3].obvious else 0), t[1], t[2]))
     # 같은 방향(direction)은 사용자에게 한 조언으로 묶여 보임 → 방향마다 가장 좋은 항목만 두고,
-    # 그래도 min_items개가 안 되면 겹친 항목을 맨 뒤에 채움 (MVP v0.7.0)
+    # 그래도 min_items개가 안 되면 겹친 항목을 맨 뒤에 채움
     seen: set[str] = set()
     uniq, dup = [], []
     for t in scored:
@@ -46,7 +46,7 @@ def rank(options: list[OptionItem], values: list[str], obvious_penalty: float = 
 def personal_mult(records: list[tuple[dict, int]], step: float = 0.1, lo: float = 0.7,
                   hi: float = 1.5) -> dict[str, float]:
     """사후 점검 기록 → 축별 가중치 배수. records: (실행한 항목의 축 점수 1~5, 후회 정도 1~5).
-    후회가 적었던 항목이 높게 받은 축은 더 무겁게, 후회가 컸던 항목의 축은 가볍게 (MVP v0.7.0)."""
+    후회가 적었던 항목이 높게 받은 축은 더 무겁게, 후회가 컸던 항목의 축은 가볍게."""
     mult = dict.fromkeys(AXES, 1.0)
     for axes, regret in records:
         good = (3 - regret) / 2  # 후회 1 → +1, 5 → -1
@@ -69,6 +69,6 @@ def generate(structure: StructureOut, values: list[str], past_followups: list[st
         lines.append("지난 추천을 실행해 본 기록:\n- " + "\n- ".join(past_followups))
     if similar_cases:
         lines.append("유사 사례 패턴:\n- " + "\n- ".join(similar_cases))
-    system = (llm.persona_prompt("mindset.md") + extra).replace("{assistant_name}", assistant_name).replace("사용자님", user_title)
+    system = (llm.persona_prompt("mindset.md") + llm.habit_line() + extra).replace("{assistant_name}", assistant_name).replace("사용자님", user_title)
     return llm.complete_json(system=system, messages=[{"role": "user", "content": "\n".join(lines)}],
                              schema=OptionsOut, model=model, effort="medium")

@@ -1,4 +1,4 @@
-"""MVP v0.16.0: 정체성 시트(FR-CMP-01)와 SOJEOL_PERSONA 검증."""
+"""정체성 시트(FR-CMP-01)와 SOJEOL_PERSONA 검증."""
 import pytest
 
 from sojeol.llm import client as llm

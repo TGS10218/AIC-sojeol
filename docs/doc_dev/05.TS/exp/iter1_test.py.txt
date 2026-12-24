@@ -1,6 +1,6 @@
 def test_turn_reply_is_persona_neutral():
     # 흐름 지시가 캐릭터 고유 예시를 품으면 시트를 덮어씀 (2026-12-13 실험: "월세" 문장 6회 모두 같은 틀로 답함)
     flow = llm.prompt("turn_reply.md")
-    assert not any(w in flow for w in ("뭔일이", "체스", "3개월이면 길죠", "참견쟁이", "후회가 가장 적은"))
+    assert not any(w in flow for w in ("체스", "3개월이면 길죠", "참견쟁이", "후회가 가장 적은"))
     head = llm.persona_prompt("turn_reply.md").split("# 이번 일")[0]
     assert "채널" in head and "공식 공지에서 확인" not in head  # 소절이는 실제 채널이 없으니 안내하지 않음 (POL §4-1)

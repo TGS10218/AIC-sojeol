@@ -2,6 +2,8 @@
 import json
 import logging
 import os
+import random
+import re
 import threading
 import time
 import urllib.error
@@ -35,13 +37,32 @@ def prompt(name: str) -> str:
     return (PROMPTS / name).read_text(encoding="utf-8")
 
 
+def sheet() -> str:
+    """정체성 시트 원문. SOJEOL_PERSONA로 시트만 바꿔 같은 엔진(기억·관계·안전)에 다른 캐릭터를 얹음."""
+    name = os.environ.get("SOJEOL_PERSONA", "persona.md")
+    if not (name.startswith("persona") and name.endswith(".md") and Path(name).name == name and (PROMPTS / name).is_file()):
+        raise ValueError(f"SOJEOL_PERSONA는 prompts 폴더의 persona*.md 파일 이름이어야 함: {name}")
+    return prompt(name)
+
+
+_ONE_OF = re.compile(r"\{하나: ([^}]+)\}")  # 시트에 적는 말버릇 낱말 묶음
+
+
+def habit_words() -> dict[str, str]:
+    """말버릇 낱말: 그 뜻까지 적은 글."""
+    return {w.split()[0]: w.strip() for m in _ONE_OF.findall(sheet()) for w in m.split("|")}
+
+
 def persona_prompt(name: str) -> str:
-    """정체성 시트(FR-CMP-01) + 이번 일 프롬프트. 사용자에게 말하는 응답(턴·추천)에만 씀.
-    SOJEOL_PERSONA로 시트만 바꿔 같은 엔진(기억·관계·안전)에 다른 캐릭터를 얹음 (M6 페르소나 교체 시연)."""
-    sheet = os.environ.get("SOJEOL_PERSONA", "persona.md")
-    if not (sheet.startswith("persona") and sheet.endswith(".md") and Path(sheet).name == sheet and (PROMPTS / sheet).is_file()):
-        raise ValueError(f"SOJEOL_PERSONA는 prompts 폴더의 persona*.md 파일 이름이어야 함: {sheet}")
-    return prompt(sheet) + prompt(name)
+    """정체성 시트(FR-CMP-01) + 이번 일 프롬프트. 사용자에게 말하는 응답(턴·추천)에만 씀."""
+    return _ONE_OF.sub("맨 끝에 적은 낱말", sheet()) + prompt(name)
+
+
+def habit_line(said: str = "") -> str:
+    """이번 답에 쓸 말버릇 낱말 하나. 목록이나 예문을 보여 주면 작은 모델이 같은 것만 베껴서 코드가 고름. said: 최근에 한 말 (거기 쓴 낱말은 피함).
+    늘 같은 지시문 뒤에 붙일 것: 앞에서 글자가 바뀌면 로컬 모델이 지시문을 매번 처음부터 다시 읽어 답이 늦어짐."""
+    words = habit_words()
+    return f"\n\n이번 음악 말: {random.choice([t for w, t in words.items() if w not in said] or [*words.values()])}" if words else ""
 
 
 _client: anthropic.Anthropic | None = None

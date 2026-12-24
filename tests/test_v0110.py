@@ -1,4 +1,4 @@
-"""MVP v0.11.0 컴패니언 M1: 정체성 시트(FR-CMP-01)가 사용자에게 말하는 응답 프롬프트에 모두 붙는지."""
+"""정체성 시트(FR-CMP-01)가 사용자에게 말하는 응답 프롬프트에 모두 붙는지."""
 from sojeol.analysis import mindset, structurer
 from sojeol.core.models import OptionsOut, StructureOut, TurnReplyOut
 from sojeol.llm import client as llm
@@ -21,7 +21,7 @@ def _check(system):
 
 
 def test_turn_reply_gets_persona(monkeypatch):
-    seen = _capture(monkeypatch, TurnReplyOut(reply="그렇군요.", kind="ask", goal=None, image_caption=None, mood="curious", choices=[]))
+    seen = _capture(monkeypatch, TurnReplyOut(reply="그렇군요.", kind="ask", goal=None, image_caption=None, lyric=None, topic="뜻밖의 일", choices=[]))
     structurer.reply([("user", "친구랑 싸웠어요")], "노을", "m", user_title="형")
     _check(seen[0])
     assert "# 이번 일: 하루 이야기 나누기" in seen[0] and "선택지 칩 (choices)" in seen[0]

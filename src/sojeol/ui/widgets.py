@@ -7,6 +7,8 @@ import re
 from datetime import datetime, timedelta, timezone
 from html import escape as e
 
+from sojeol.analysis.structurer import LYRIC
+
 KST = timezone(timedelta(hours=9))
 WEEK = "월화수목금토일"
 PAGE = 10  # 대화 주제 목록을 한 번에 더 보여 주는 개수
@@ -73,17 +75,10 @@ def _md(text: str) -> str:
     return re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", e(text)).replace("\n", "<br>")
 
 
-# 답 끝에 따옴표로 붙은 가사 한 줄 (persona.md 말투). Gemma는 작은따옴표를 씀.
-# shortcut: 낱말로만 가려 조언 문장을 잘못 잡을 수 있음, 가사 출력 칸(FR-EXP-02)을 채택하면 그 칸으로 바꿈
-_LYRIC = re.compile(r"""^(.*[.?!~…\n])\s*["“'‘]([^"“”'‘’\n]{4,40})["”'’]\s*$""", re.S)
-_WORDING = re.compile(r"말해|말씀해|말하|적어|보내|물어|답장|이렇게|문장|한마디")  # 할 말을 알려 주는 답은 가사가 아님 (FR-EMO-03)
-
-
-def _said(text: str, lyric: bool, said: str = "") -> str:
-    """소절이의 답 끝 가사 한 줄을 오선 아래에 떼어 보여 줌. 저장된 글은 그대로. said: 사용자가 한 말 (되풀이한 인용은 가사가 아님)."""
-    m = _LYRIC.match(text) if lyric else None
-    m = m if m and not _WORDING.search(m[1]) and m[2].strip(" .?!~…") not in said else None
-    return f"{_md(m[1].strip())}<div class='lyric'>{_md(m[2])}</div>" if m else _md(text)
+def _said(text: str, lyric: bool) -> str:
+    """코드가 소절이의 답 끝에 붙인 가사 한 줄을 오선 아래에 떼어 보여 줌. 저장된 글은 그대로."""
+    m = LYRIC.search(text) if lyric else None
+    return f"{_md(text[:m.start()])}<div class='lyric'>{_md(m[1])}</div>" if m else _md(text)
 
 
 WRITING = "<span class='wave' aria-hidden='true'><i></i><i></i><i></i><i></i><i></i></span> 답을 쓰는 중이에요"
@@ -92,7 +87,6 @@ WRITING = "<span class='wave' aria-hidden='true'><i></i><i></i><i></i><i></i><i>
 def chat_html(items: list[dict], plain: bool = False, name: str = "소절이") -> str:
     """items: speaker(user|ai), kind, text, at(UTC ISO, 없으면 지금). plain: 위기 이력·의존 높음이면 가사 장식을 뺌. name: 소절이를 부르는 이름."""
     msgs, day = [], None
-    said = "\n".join(m["text"] or "" for m in items if m["speaker"] == "user")
     now = max((i for i, m in enumerate(items) if m["speaker"] == "ai"), default=None)  # 지금 소절이의 말
     for i, m in enumerate(items):
         kind, t = m.get("kind") or "", _kst(m.get("at"))
@@ -100,7 +94,7 @@ def chat_html(items: list[dict], plain: bool = False, name: str = "소절이") -
             day = t.date()
             msgs.append(f"<div class='dsep'>{t.year}년 {t.month}월 {t.day}일 ({WEEK[t.weekday()]})</div>")
         ai = m["speaker"] != "user"
-        body = WRITING if kind == "typing" else _said(m["text"], ai and not plain, said)
+        body = WRITING if kind == "typing" else _said(m["text"], ai and not plain)
         msgs.append(f"<div class='m {'ai' if ai else 'me'} {e(kind)}{' now' if i == now else ''}'><div class='who'><b>{e(name) if ai else '나'}</b>"
                     f"{'' if kind == 'typing' else f'<small>{t:%H:%M}</small>'}</div><div class='say'>{body}</div></div>")
     if day is None:
@@ -112,6 +106,7 @@ CHAT_JS = """
 const bottom = () => { const s = element.querySelector('.cs'); if (s) s.scrollTop = s.scrollHeight; };
 watch('value', () => { bottom(); });
 setTimeout(bottom, 50);
+new ResizeObserver(bottom).observe(element);  // 말투 카드나 휴대폰 자판이 자리를 차지해도 마지막 말이 보이게
 """
 
 

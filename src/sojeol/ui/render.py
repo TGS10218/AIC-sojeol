@@ -30,7 +30,7 @@ def trend_figure(t: dict, keys: list[str], rng: tuple | None = None) -> go.Figur
     fig = go.Figure()
     pts = t["points"]
     for k in keys:
-        # 점끼리 잇지 않음: 감정은 분석과 분석 사이에도 계속 바뀌므로 선은 없던 흐름을 지어냄 (MVP v0.7.0)
+        # 점끼리 잇지 않음: 감정은 분석과 분석 사이에도 계속 바뀌므로 선은 없던 흐름을 지어냄
         fig.add_trace(go.Scatter(x=[p["at"] for p in pts], y=[p[k] for p in pts], mode="markers",
                                  marker=dict(size=11, line=dict(width=1, color="#fff")),
                                  name=INDEX[k], text=[p["title"] for p in pts],
@@ -143,7 +143,7 @@ CSS += """
 BUSY_STEPS = ("위기 신호 다시 확인", "대화 정리 (사실·감정·쟁점·목표)", "추천 항목 만들고 순위 매기기")
 
 
-# 소절이 반응 상태 (F11 M4, FR-CMP-06): 그림의 얼굴은 그대로 두고 작업실 소품 그림과 글로 상태를 알림
+# 소절이 반응 상태 (FR-CMP-06): 그림의 얼굴은 그대로 두고 작업실 소품 그림과 글로 상태를 알림
 MOOD_LABEL = {"listen": "듣는 중", "curious": "궁금해요", "think": "정리 중", "worry": "걱정돼요", "glad": "반가워요", "smile": "웃는 중"}
 FACE = {"curious": "궁금해하는", "think": "생각하는", "worry": "걱정하는", "glad": "반기는", "smile": "웃는", "listen": "듣는"}
 FACES = [f"{m}_{i}" for m in FACE for i in range(1, 9) if (m, i) != ("listen", 1)]  # 표정 그림. 듣는 중 1은 원래 그림이라 없음
@@ -243,7 +243,7 @@ CSS += """
 """
 
 
-# MVP v0.9.1 긴급 연락망 안내 (몸 응급 증상 분류별). 공공기관 공개 자료에 있는 내용만 옮김, 진단 아님 (PRD §9-7)
+# 긴급 연락망 안내 (몸 응급 증상 분류별). 공공기관 공개 자료에 있는 내용만 옮김, 진단 아님 (PRD §9-7)
 KDCA = ("질병관리청, 뇌졸중·심근경색 조기증상과 대처 (2026-02-10)", "https://www.kdca.go.kr/bbs/kdca/42/310061/artclView.do")
 SRC_119 = [("정책브리핑, 119 신고 요령", "https://www.korea.kr/news/policyNewsView.do?newsId=148929801"),
            ("행정안전부, 119 신고 방법", "https://www.mois.go.kr/chd/sub/a06/rescue/screen.do")]

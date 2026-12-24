@@ -67,17 +67,17 @@ def test_sort_chip_enters_branch_and_rest_leaves(make):
 def test_sort_branch_uses_worry_prompt(make, monkeypatch):
     ctl, _, _ = make()
     seen, orig = [], structurer.reply
-    monkeypatch.setattr(structurer, "reply", lambda *a, **kw: seen.append(a[-1]) or orig(*a, **kw))
+    monkeypatch.setattr(structurer, "reply", lambda *a, **kw: seen.append(a[7]) or orig(*a, **kw))
     sid = ctl.start()
     ctl.handle_text(sid, "오늘 비 왔어요")
     ctl.handle_text(sid, "선택지로 정리하기", chip="sort")
     ctl.handle_text(sid, "회사 옮길지요")
-    assert seen == [False, True, True]  # 마지막 인자 sort: 정리하기 칩부터 고민 정리 지시
+    assert seen == [False, True, True]  # 여덟째 인자 sort: 정리하기 칩부터 고민 정리 지시
 
 
 def test_chip_kinds_not_in_reply(monkeypatch):  # Gemma 실측 (2026-12-23): 답 끝에 칩 종류 이름이 글자로 나옴
     monkeypatch.setattr(structurer.llm, "complete_json",
-                        lambda **kw: TurnReplyOut(reply="더 알려 주실래요? [continue, together, sort]", kind="ask", goal=None, image_caption=None, mood="curious"))
+                        lambda **kw: TurnReplyOut(reply="더 알려 주실래요? [continue, together, sort]", kind="ask", goal=None, image_caption=None, lyric=None, topic="뜻밖의 일"))
     assert structurer.reply([("user", "휴가 얘기를 어떻게 꺼내죠")], "소절이", "m").reply == "더 알려 주실래요?"
 
 

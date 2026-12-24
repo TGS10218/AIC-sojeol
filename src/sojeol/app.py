@@ -158,7 +158,7 @@ with gr.Blocks(title=f"소절이 v{VERSION}") as demo:
             gr.Markdown("## 긴급 연락망")
             help_body_md = gr.Markdown(elem_classes="e01")
             gr.HTML(render.tel_html(cfg["emergency_contacts"], red=True))
-            help_body_guide = gr.HTML()  # 증상별 할 일·119 신고 요령·출처 (MVP v0.9.1)
+            help_body_guide = gr.HTML()  # 증상별 할 일·119 신고 요령·출처
             help_body_back = gr.Button("대화로 돌아가기")
 
     # --- 지난 이야기 ---

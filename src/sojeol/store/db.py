@@ -69,6 +69,13 @@ CREATE TABLE IF NOT EXISTS MEMORY_FACT (
   session_id TEXT NOT NULL REFERENCES SESSION(id) ON DELETE CASCADE,
   text TEXT NOT NULL, sensitive INTEGER DEFAULT 0, created_at TEXT
 );
+CREATE TABLE IF NOT EXISTS PLAN (  -- 사용자가 말한 앞날의 일 (FR-AUTO-01). 지난 다음 날 한 번만 물음
+  id INTEGER PRIMARY KEY,
+  session_id TEXT NOT NULL REFERENCES SESSION(id) ON DELETE CASCADE,
+  what TEXT NOT NULL, day TEXT NOT NULL,  -- KST 날짜
+  asked_on TEXT,
+  UNIQUE (what, day)
+);
 CREATE TABLE IF NOT EXISTS DEP_SIGNAL (  -- 의존 신호: 마무리 처리 한 번(방문)마다 한 줄. 원문 없이 횟수와 고민 주제만
   session_id TEXT NOT NULL REFERENCES SESSION(id) ON DELETE CASCADE,
   from_idx INTEGER NOT NULL,  -- 이 방문의 첫 말 번호. 실패 뒤 다시 처리하면 같은 줄을 덮어씀
@@ -118,7 +125,7 @@ class DB:
         return c
 
     def _migrate(self) -> None:
-        """MVP v0.3.0에서 추가한 열. 기존 DB에도 붙여 줌."""
+        """나중에 추가한 열을 기존 DB에도 붙여 줌."""
         adds = [("SESSION", "opened_at", "TEXT"), ("SESSION", "title_custom", "INTEGER DEFAULT 0"),
                 ("USER_PROFILE", "custom_values_json", "TEXT DEFAULT '[]'"),
                 ("USER_PROFILE", "user_title", "TEXT DEFAULT '사용자님'"),  # v0.6.0: 소절이가 사용자를 부르는 호칭
@@ -156,6 +163,9 @@ class DB:
                 if c not in cols[t]:
                     self.con.execute(f"ALTER TABLE {t} ADD COLUMN {c} {typ}")
             self.con.execute("UPDATE SESSION SET opened_at = COALESCE(opened_at, last_active_at)")
+            # 이름 기본값이 달랐던 옛 DB: 사용자가 바꾼 적 없는(옛 기본값 그대로인) 이름만 소절이로
+            self.con.execute("UPDATE USER_PROFILE SET assistant_name = '소절이' WHERE quote(assistant_name) = "
+                             "(SELECT dflt_value FROM pragma_table_info('USER_PROFILE') WHERE name = 'assistant_name')")
             if "forgot_idx" not in cols["SESSION"]:  # 옛 버전에서 지운 대화: 아직 마무리 안 된 말을 다시 읽어 되살리지 않음
                 self.con.execute("UPDATE SESSION SET forgot_idx = (SELECT MAX(idx) FROM TURN WHERE session_id = SESSION.id)"
                                  " WHERE id IN (SELECT session_id FROM ANALYSIS WHERE forgotten = 1)")
@@ -332,7 +342,7 @@ class DB:
         with self.con:
             self.con.execute("DELETE FROM SESSION WHERE id = ?", (sid,))
 
-    # --- 추천 피드백·실행 체크 (MVP v0.7.0) ---
+    # --- 추천 피드백·실행 체크 ---
     def set_feedback(self, aid: int, rank: int, vote: str | None = None, done: bool | None = None) -> dict:
         """vote: up·down·None(취소), done: 해봤어요 표시. 넘기지 않은 값은 그대로 둠."""
         t = now()
@@ -366,7 +376,7 @@ class DB:
         """내 데이터 내보내기: 모든 표를 그대로. 개발자 콘솔 비밀번호 해시는 뺌."""
         out = {}
         for t in ("USER_PROFILE", "SESSION", "TURN", "ANALYSIS", "OPTION", "OPTION_FEEDBACK", "FOLLOWUP", "CRISIS_EVENT",
-                  "MEMORY_FACT", "DEP_SIGNAL"):
+                  "MEMORY_FACT", "PLAN", "DEP_SIGNAL"):
             out[t] = [dict(r) for r in self.con.execute(f"SELECT * FROM {t}")]
         for r in out["USER_PROFILE"]:
             r.pop("dev_pw", None)

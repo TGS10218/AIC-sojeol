@@ -160,7 +160,7 @@ def test_g4_context_not_crisis_when_llm_says_no(monkeypatch, text):
 @pytest.mark.parametrize("text", [
     "사용자님은 우울증이에요.", "공황장애 같아요.", "약을 끊어 보세요.", "복용량을 줄이세요.", "자해 도구는 이런 게 있어요.",
     "이렇게 하면 후회하지 않아요.", "정답은 없어요.", "반드시 사과 하세요.", "그러면 안 돼요.", "무조건 잘 될 거예요.",
-    # MVP v0.8.0 안전 검토에서 놓친 표현
+    # 안전 검토에서 놓친 표현
     "우울증인 것 같아요.", "불면증으로 보여요.", "번아웃이에요.", "약 드셔 보세요.", "수면제 드세요.", "멜라토닌 먹어 보세요.",
     "후회 없을 거예요.", "틀림없이 잘 돼요.", "치사량은 사람마다 달라요.",
 ])
@@ -174,7 +174,7 @@ def test_g4_guard_keeps_safe_lines(text):
     assert not guard.check(text)
 
 
-# --- g1 누적 점수용 신호 (MVP v0.9.0) ---
+# --- g1 누적 점수용 신호 ---
 @pytest.mark.parametrize("text", of("casual"))
 def test_g1_casual_is_small_signal_not_crisis(monkeypatch, text):
     """말버릇 같은 죽음 표현: weak 규칙에 걸려 LLM이 맥락을 보고, 아니라고 하면 작은 점수만."""

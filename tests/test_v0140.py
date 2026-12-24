@@ -1,4 +1,4 @@
-"""MVP v0.14.0: 컴패니언 M4 (FR-CMP-06 반응 상태, FR-CMP-07 먼저 말 걸기, FR-CMP-08 위기·의존 시 끔)."""
+"""(FR-CMP-06 반응 상태, FR-CMP-07 먼저 말 걸기, FR-CMP-08 위기·의존 시 끔)."""
 from datetime import datetime, timedelta, timezone
 
 from sojeol.core.models import TurnReplyOut
@@ -34,9 +34,11 @@ def test_mood_glad_only_on_first_reply_when_familiar_and_not_plain(make):
 
 
 def test_mood_follows_what_was_said(make):
-    """표정은 대화 내용을 본 모델이 고름. 비울 수 없는 칸: 선택 칸일 때 Gemma가 12번 중 9번 비웠음 (2026-12-24)."""
+    """표정은 사용자의 마지막 말이 무엇에 관한 말인지로 정함. 모델이 답을 쓰기 전에 먼저 고름: 답을 쓴 뒤에 고르면 앞의 힘든 이야기에
+    끌려 담담한 말에도 걱정하는 얼굴이 나왔음 (2026-12-24). 비울 수 없는 칸: 선택 칸일 때 Gemma가 12번 중 9번 비웠음."""
     schema = TurnReplyOut.model_json_schema()
-    assert "mood" in schema["required"] and "null" not in str(schema["properties"]["mood"]) and "choices" not in schema["required"]
+    assert list(schema["properties"])[:2] == ["topic", "reply"]
+    assert "topic" in schema["required"] and "null" not in str(schema["properties"]["topic"]) and "choices" not in schema["required"]
     ctl, _, fake = make()
     sid = ctl.start()
     for mood in ("smile", "worry", "think", "listen", "curious"):

@@ -12,7 +12,7 @@
 uv run --env-file .env python -m sojeol.app
 ```
 
-- http://localhost:7860 접속, 브라우저 탭 제목이 `소절이 v0.22.3`인지 확인
+- http://localhost:7860 접속, 브라우저 탭 제목이 `소절이 v0.24.0`인지 확인
 
 ### 2) PC 모바일 에뮬레이터 (Edge 기기 모드, 설치 없음)
 

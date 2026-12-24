@@ -1,4 +1,4 @@
-"""MVP v0.9.0: 위기 누적 점수, 연락망에서 빨리 돌아오면 점수 크게 낮춤."""
+"""위기 누적 점수, 연락망에서 빨리 돌아오면 점수 크게 낮춤."""
 from datetime import datetime, timedelta, timezone
 
 import pytest

@@ -1,4 +1,4 @@
-"""관계 단계별 말투 평가 (F11 컴패니언 M3, FR-CMP-05·08, PRD CH-02).
+"""관계 단계별 말투 평가 (FR-CMP-05·08, PRD CH-02).
 
 실행: uv run --env-file .env python tests/eval/relation_run.py [--reps 1]
 - 같은 사용자 말 4개를 관계 단계 4가지(처음 만남, 익숙함, 신뢰, 관계 표현 끔)로 실제 턴 응답을 받음

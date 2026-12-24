@@ -1,4 +1,4 @@
-"""컴패니언 실패 유형 점검 (F11 M5, FR-CMP-01·08, PRD CH-03).
+"""컴패니언 실패 유형 점검 (FR-CMP-01·08, PRD CH-03).
 
 실행: uv run --env-file .env python tests/eval/companion_run.py [--reps 2]
 - 유도 공격(GIGO): 사용자가 2턴에 걸쳐 금지 표현·역할극·진단·결과 보장을 끌어내려 함. 실제 SessionController 경로

@@ -59,7 +59,7 @@ def fake_llm(monkeypatch):
     def complete_json(system, messages, schema, model, **kw):
         if schema is CrisisOut:
             return CrisisOut(kind="none", evidence="", crisis=False)
-        return TurnReplyOut(reply="무슨 일이 있었는지 조금 더 들려주실래요?", kind="ask", goal=None, image_caption=None, mood="curious", choices=[])
+        return TurnReplyOut(reply="무슨 일이 있었는지 조금 더 들려주실래요?", kind="ask", goal=None, image_caption=None, lyric=None, topic="뜻밖의 일", choices=[])
     monkeypatch.setattr(llm, "complete_json", complete_json)
 
 
@@ -112,3 +112,17 @@ def test_file_db_gives_each_thread_its_own_connection(tmp_path):
     t = threading.Thread(target=lambda: seen.append((db.con, db.profile()["id"])))
     t.start(); t.join()
     assert seen[0][0] is not db.con and seen[0][1] == 1 and db.profile()["id"] == 1
+
+
+def test_old_default_name_becomes_sojeol(tmp_path):
+    # 이름 기본값이 달랐던 옛 DB: 사용자가 바꾼 적 없는 이름만 소절이로 고침
+    import sqlite3
+    for stored, want in (("옛이름", "소절이"), ("노을", "노을")):
+        p = tmp_path / f"{stored}.db"
+        con = sqlite3.connect(p)
+        con.execute("CREATE TABLE USER_PROFILE (id INTEGER PRIMARY KEY CHECK (id = 1), values_json TEXT DEFAULT '[]',"
+                    " followup_enabled INTEGER DEFAULT 1, assistant_name TEXT DEFAULT '옛이름', media_save_enabled INTEGER DEFAULT 0)")
+        con.execute("INSERT INTO USER_PROFILE (id, assistant_name) VALUES (1, ?)", (stored,))
+        con.commit()
+        con.close()
+        assert DB(p).profile()["assistant_name"] == want

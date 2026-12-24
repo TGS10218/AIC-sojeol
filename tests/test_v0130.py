@@ -1,4 +1,4 @@
-"""MVP v0.13.0: 컴패니언 M3 관계 단계 (FR-CMP-04 단계 산출, FR-CMP-05 단계별 지시, FR-CMP-08 관계 표현 끔·금지 표현)."""
+"""관계 단계 (FR-CMP-04 단계 산출, FR-CMP-05 단계별 지시, FR-CMP-08 관계 표현 끔·금지 표현)."""
 from datetime import datetime, timedelta, timezone
 
 from sojeol.safety import guard

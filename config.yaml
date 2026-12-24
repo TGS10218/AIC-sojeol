@@ -20,7 +20,7 @@ assistant:
   name_max: 10
 
 # Model Spec §8, 발표 전 최신 번호 재확인
-# 자해·자살 위기 감지 → 자살예방 연락망만 모은 화면 (MVP v0.7.0에서 119는 긴급 연락망으로 옮김)
+# 자해·자살 위기 감지 → 자살예방 연락망만 모은 화면 (에서 119는 긴급 연락망으로 옮김)
 contacts:
   - {name: 자살예방 상담전화, number: "109", desc: "24시간, 누르면 통화 앱에 번호가 입력돼요"}
   - {name: 정신건강 위기상담, number: "1577-0199", desc: "누르면 통화 앱에 번호가 입력돼요"}
@@ -44,7 +44,7 @@ followup: {expire_days: 3}
 # 뻔한 조언은 순위 계산 때 후회 점수에 obvious_penalty를 더함, 장기 결과 축은 long_term_weight배로 셈
 mindset: {value_weight: 1.5, buckets: [0.33, 0.66], obvious_penalty: 0.3, long_term_weight: 1.5}
 options: {min: 3, max: 5}
-# MVP v0.12.0 컴패니언 기억 (FR-CMP-02). topic_min·sensitive_min: 지금 대화와 겹치는 정도(0~1) 기준,
+# 컴패니언 기억 (FR-CMP-02). topic_min·sensitive_min: 지금 대화와 겹치는 정도(0~1) 기준,
 # 민감한 사실(건강·위기)은 지금 대화와 겹칠 때만, 곧 사용자가 그 얘기를 먼저 꺼냈을 때만 넣음 (Model Spec §9-5)
 memory: {max_facts: 30, facts_in_prompt: 8, topics_in_prompt: 3, topic_min: 0.15, sensitive_min: 0.15}
 # 관계 단계 (FR-REL-04, Model Spec §3-1 v0.2): 익숙함 = 마무리된 대화 수·대화한 날 수,
@@ -52,7 +52,7 @@ memory: {max_facts: 30, facts_in_prompt: 8, topics_in_prompt: 3, topic_min: 0.15
 relationship: {familiar_topics: 3, familiar_days: 3, trust_days: 7, trust_continued: 3, idle_days: 30}
 # 대화 마무리 처리 (FR-CONV-02): 마지막 말 뒤 이 시간이 지나면 끝난 대화로 보고 다음 접속 때 처리
 closing: {idle_min: 30}
-# MVP v0.9.0 위기 누적 점수 (대화 주제별). threshold 이상이면 자살예방 연락망 화면
+# 위기 누적 점수 (대화 주제별). threshold 이상이면 자살예방 연락망 화면
 # 명확한 위기(강한 키워드, 근거 있는 LLM 위기 판정)는 한 번에 threshold. warning: 절망·한계 같은 경고 신호,
 # casual: 말버릇 같은 가벼운 죽음 표현. 신호 없는 말마다 decay배로 줄어듦
 # 연락망 화면에서 quick_return_sec 안에 돌아오면 threshold×keep_quick, 늦게 돌아오면 threshold×keep_slow로 낮춤

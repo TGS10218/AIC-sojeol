@@ -1,4 +1,4 @@
-"""MVP v0.10.0 모바일 이식: 실행 주소 설정."""
+"""모바일 이식: 실행 주소 설정."""
 from sojeol.app import launch_opts
 
 

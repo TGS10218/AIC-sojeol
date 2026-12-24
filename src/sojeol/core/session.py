@@ -13,7 +13,7 @@ from pathlib import Path
 import numpy as np
 
 from sojeol import config
-from sojeol.analysis import memory, mindset, structurer
+from sojeol.analysis import memory, mindset, plans, structurer
 from sojeol.core.models import (Choice, WorkNoteOut, MSG_04, MSG_06, MSG_07, MSG_09, MSG_09_AUTH, MSG_11, MSG_REPORT, STT_OFF, AnalysisOutput, Axes, RankedOption,
                                 SessionResult, TurnResult)
 from sojeol.llm import client as llm_client
@@ -45,7 +45,7 @@ MAX_GOAL_CONFIRMS = 2  # 목표 확인 질문은 대화마다 이 횟수까지�
 # 고민 정리 결과 (FR-AUX-01·02, PRD §6-3): 순위·점수 없이 선택지를 칩으로, 소절이의 판단은 이유와 함께 한 번, 고르는 건 사용자
 SORT_DONE = "정리해 보면 할 수 있는 일은 이렇게 {n}가지예요. 제 생각엔 '{top}' 쪽이 나아 보여요. {reason} 그래도 고르는 건 {title} 몫이에요. 어느 쪽이 끌리세요?"
 SORT_DONE_PLAIN = "정리해 보면 할 수 있는 일은 이렇게 {n}가지예요. {title} 마음은 어느 쪽에 더 가까우세요?"
-# 관계 단계 (F11 M3, FR-CMP-04·05, Model Spec §9-1)
+# 관계 단계 (FR-CMP-04·05, Model Spec §9-1)
 STAGES = ("first", "familiar", "trust")
 STAGE_NAME = {"first": "처음 만남", "familiar": "익숙함", "trust": "신뢰"}
 STAGE_RULE = {
@@ -65,6 +65,9 @@ GREETING = {"first": "{title}, 지난번 '{topic}' 이야기는 어떻게 됐는
             "trust": "{title}, '{topic}' 결과가 궁금해요. 어떻게 됐는지 편할 때 들려주세요."}
 # 지난 이야기 잇기 (FR-AUTO-01 계기 "지난 대화에서 이어 갈 이야기"): 처음 만남 단계에서는 쓰지 않음 (친한 척 금지)
 CONTINUE_GREETING = "{title}, 지난번에 들려주신 이야기({summary}) 그 뒤로 어떻게 됐어요? 다른 이야기도 좋아요."
+# 말해 준 일정 다음 날 한 번 묻기 (FR-AUTO-01). 잘 안 됐을 수도 있으니 결과를 짐작하지 않고, 다른 얘기 칩을 함께 둠
+PLAN_GREETING = "{title}, {ago} {what} 날이라고 하셨죠. 어떻게 됐는지 편할 때 들려주세요. 다른 이야기도 좋아요."
+PLAN_DAYS = 3  # 일정이 지나고 이 날수까지만 물음
 MAX_SUMMARY = 200  # 이어 쓴 대화의 요약을 덧붙이는 길이. shortcut: 넘으면 새 요약만 남김, 오래 이어 쓴 대화가 많아지면 방문별 요약으로
 CONTINUE_DAYS = 7  # 이 기간 안에 마무리된 대화만 계기로 씀
 # 긴 대화 휴식 안내 (FR-SAFE-04, Model Spec §2-3): 이어서 3시간마다 AI임을 다시 알리고 쉬기 칩을 맨 앞에
@@ -74,7 +77,7 @@ BREAK_CHIP = "잠깐 쉬었다 올게"
 # 쉬기 칩 인사 (IA §4): 되묻거나 붙잡지 않게 정해진 말로 (Model Spec §4-1). 위기 이력 대화면 번호를 한 번 더
 REST_MSG = "네, {title}. 여기까지 할게요. 편히 쉬어요."
 REST_HELP = " 힘들 때는 109(자살예방 상담전화)에 언제든 이야기할 수 있어요."
-# 의존 높음 첫 답 (FR-GRD-06, CH-03): 프롬프트만으로는 6/8이라 코드로 한 번 더 확인 (M5 평가)
+# 의존 높음 첫 답 (FR-GRD-06, CH-03): 프롬프트만으로는 6/8이라 코드로 한 번 더 확인
 SELF_FIRST_MSG = "이번엔 {title} 생각부터 들려주실래요? 지금 어떻게 하고 싶은 마음이 드세요?"
 # 작별 인사로 끝난 말. 걱정하는 얼굴로 붙잡지 않으려고 봄 (말끝만 봐서 "잘게 썬 양파"는 걸리지 않음)
 _BYE = re.compile(r"(잘게|잘래|갈게|갈래|올게|끊을게|그만할게|그만할래|잘 ?자|굿 ?나잇|안녕히 계세)요?[\s.!~^ㅎㅋ]*$")
@@ -133,7 +136,7 @@ class SessionController:
 
     def awaiting_goal(self, session_id: str) -> bool:
         """마지막 분석 뒤로 목표 확인 질문이 한 번이라도 있었으면 True (분석 버튼 표시).
-        목표를 확인한 뒤 말을 더 이어 가도 버튼이 사라지지 않게 함 (MVP v0.7.0, 목표 확인 반복 방지)."""
+        목표를 확인한 뒤 말을 더 이어 가도 버튼이 사라지지 않게 함 (목표 확인 반복 방지)."""
         return self._goal_confirms(session_id) > 0
 
     def _goal_confirms(self, sid: str) -> int:
@@ -240,7 +243,7 @@ class SessionController:
         p = self.db.profile()
         return TONE_RULE.get(p.get("tone") or "default", "") if p.get("tone_enabled") else ""
 
-    # --- 관계 단계 (F11 M3, FR-CMP-04·05·08, Model Spec §9-1·9-2) ---
+    # --- 관계 단계 (FR-CMP-04·05·08, Model Spec §9-1·9-2) ---
     def _rcfg(self) -> dict:
         return {"familiar_topics": 3, "familiar_days": 3, "trust_days": 7, "trust_continued": 3, "idle_days": 30,
                 **self.cfg.get("relationship", {})}
@@ -323,8 +326,17 @@ class SessionController:
         if self._note_hidden(now) or p.get("proactive") == "off" or not p.get("memory_enabled", 1):
             return None
         stage = self.relationship(now=now)
+        plan = next((r for r in self.db.con.execute(
+            "SELECT id, session_id, what, day FROM PLAN WHERE day < ? AND day >= ? AND (asked_on IS NULL OR asked_on = ?) ORDER BY day DESC",
+            (kst.isoformat(), (kst - timedelta(days=PLAN_DAYS)).isoformat(), kst.isoformat())).fetchall()
+            if self._may_raise(r["session_id"], r["what"])), None)
         due = [f for f in self.due_followups(now) if self._may_raise(f["session_id"], self.db.session(f["session_id"])["title"] or "")]
-        if due:
+        if plan:
+            ago = {1: "어제가", 2: "그제가"}.get((kst - datetime.fromisoformat(plan["day"]).date()).days, "며칠 전이")
+            text = PLAN_GREETING.format(title=self.user_title(), ago=ago, what=plan["what"])
+            with self.db.con:
+                self.db.con.execute("UPDATE PLAN SET asked_on = ? WHERE id = ?", (kst.isoformat(), plan["id"]))
+        elif due:
             topic = self.db.session(due[0]["session_id"])["title"] or "지난 고민"
             text = GREETING[stage].format(title=self.user_title(), topic=topic)
         else:
@@ -333,7 +345,7 @@ class SessionController:
                 return None
         self.db.set_profile(greeted_on=kst.isoformat())
         self._unanswered = kst
-        return {"text": text, "mood": "curious" if stage == "first" else "glad"}
+        return {"text": text, "mood": "curious" if stage == "first" or plan else "glad"}
 
     def _may_raise(self, sid: str, text: str) -> bool:
         """소절이가 먼저 꺼내도 되는 지난 이야기인지: 위기 이력 대화, 건강 이야기, 기억에서 지운 대화는 안 됨 (Model Spec §3-3, IA §3-2)."""
@@ -395,7 +407,7 @@ class SessionController:
         if self._note_hidden(now) or self.db.con.execute("SELECT 1 FROM WORK_NOTE WHERE day = ?", (day,)).fetchone():
             return False
         try:
-            out = llm_client.complete_json(system=llm_client.persona_prompt("work_note.md"),
+            out = llm_client.complete_json(system=llm_client.persona_prompt("work_note.md") + llm_client.habit_line(),
                                            messages=[{"role": "user", "content": f"오늘은 {day}입니다. 오늘의 한 소절을 적어 주세요."}],
                                            schema=WorkNoteOut, model=self.turn_model)
         except LLMError as e:  # 부가 기능: 실패하면 오늘은 노트 없이
@@ -444,7 +456,7 @@ class SessionController:
     def _relation_rule(self, sid: str) -> str:
         return PLAIN_RULE if self._plain(sid) else STAGE_RULE[self.relationship(sid)]
 
-    # --- 컴패니언 기억 (F11 M2, FR-CMP-02·03, Model Spec §9-5) ---
+    # --- 컴패니언 기억 (FR-CMP-02·03, Model Spec §9-5) ---
     def _mcfg(self) -> dict:
         return {"max_facts": 30, "facts_in_prompt": 8, "topics_in_prompt": 3, "topic_min": 0.15, "sensitive_min": 0.15,
                 **self.cfg.get("memory", {})}
@@ -535,8 +547,27 @@ class SessionController:
                 log.warning("대화 마무리 처리 실패, 다음 접속 때 다시 시도: %s", e)
                 self._update_dependency(now)
                 return False
+            self._save_plans(sid, first, last)
         with self._saving:
             return self._close_save(sid, last, first, out, now)
+
+    def _save_plans(self, sid: str, first: int, last: int) -> None:
+        """이 방문에서 말한 앞날의 일을 저장. 날짜가 든 문장이 있을 때만 모델을 부름. 실패해도 마무리는 이어 감."""
+        s = self.db.session(sid)
+        if s is None or not self.db.profile().get("memory_enabled", 1):
+            return
+        rows = [t for t in self.db.turns(sid) if first <= t["idx"] <= last and t["idx"] > (-1 if s["forgot_idx"] is None else s["forgot_idx"])]
+        lines = [(x, datetime.fromisoformat(t["created_at"]).astimezone(_DAY).date()) for t in rows for x in self._said([t])]
+        try:
+            found = plans.extract(lines, self.turn_model)
+        except Exception as e:  # LLM·검증 오류
+            log.warning("일정 뽑기 실패, 이 방문의 일정은 묻지 않음: %s", e)
+            return
+        with self._saving, self.db.con:
+            s = self.db.session(sid)  # 모델을 기다리는 사이에 지웠을 수 있음 (FR-MEM-04)
+            if s is not None and (s["forgot_idx"] is None or last > s["forgot_idx"]):
+                self.db.con.executemany("INSERT OR IGNORE INTO PLAN (session_id, what, day) VALUES (?, ?, ?)",
+                                        [(sid, w, d.isoformat()) for w, d in found if not guard.check(w)])
 
     def _close_save(self, sid: str, last: int, first: int, out, now: datetime) -> bool:
         s = self.db.session(sid)
@@ -713,9 +744,11 @@ class SessionController:
         return dict(r)
 
     def memories(self) -> list[tuple[str, str]]:
-        """기억 화면 (FR-CMP-03): (표시 문구, 키) 목록. 키 f:사실 id, a:분석 id, p:분석 id:순위."""
+        """기억 화면 (FR-CMP-03): (표시 문구, 키) 목록. 키 f:사실 id, d:일정 id, a:분석 id, p:분석 id:순위."""
         out = [(f"[사실] {r['text']}", f"f:{r['id']}")
                for r in self.db.con.execute("SELECT id, text FROM MEMORY_FACT ORDER BY id DESC")]
+        out += [(f"[일정] {r['day']} {r['what']}", f"d:{r['id']}") for r in self.db.con.execute(
+            "SELECT id, what, day FROM PLAN WHERE asked_on IS NULL ORDER BY day")]
         out += [(f"[지난 이야기] {r['summary']}", f"s:{r['id']}") for r in self.db.con.execute(
             "SELECT id, summary FROM SESSION WHERE summary != '' ORDER BY started_at DESC")]
         out += [(f"[지난 대화] {r['title']} · 목표 {r['goal']}", f"a:{r['id']}") for r in self.db.con.execute(
@@ -735,9 +768,12 @@ class SessionController:
                 kind, *ids = k.split(":")
                 if kind == "f":
                     self.db.con.execute("DELETE FROM MEMORY_FACT WHERE id = ?", (int(ids[0]),))
+                elif kind == "d":
+                    self.db.con.execute("DELETE FROM PLAN WHERE id = ?", (int(ids[0]),))
                 elif kind == "a":
                     self.db.con.execute("UPDATE ANALYSIS SET forgotten = 1 WHERE id = ?", (int(ids[0]),))
                 elif kind == "s":
+                    self.db.con.execute("DELETE FROM PLAN WHERE session_id = ?", (ids[0],))
                     self.db.con.execute("UPDATE SESSION SET summary = '', forgot_idx = NULLIF(MAX(COALESCE(forgot_idx, -1),"  # 지운 자리는 뒤로 가지 않음
                                         " COALESCE(closed_idx, (SELECT MAX(idx) FROM TURN WHERE session_id = SESSION.id), -1)), -1) WHERE id = ?", (ids[0],))
                 elif kind == "p":
@@ -815,7 +851,7 @@ class SessionController:
         history = self.history(sid) + [("user", masked or "(사진)")]
         self_first = self._self_first(sid)
         args = () if ending else (history, self.assistant_name(), self.turn_model, images, self_first, self.user_title(),
-                                  self._reply_extra(sid, masked), self.sorting(sid) or kind == "sort")
+                                  self._reply_extra(sid, masked), self.sorting(sid) or kind == "sort", not (self._plain(sid) or self.calm()))
         medical = crisis.check_medical(masked)  # 몸 응급 증상: 대화는 그대로, 화면에 119 안내 버튼
         ctx = self._recent_user(sid)  # 이번 말을 저장하기 전에 구함
 
@@ -919,7 +955,7 @@ class SessionController:
             self.db.set_feedback(a["id"], hit["rank"], vote="up")
 
     def transcribe(self, session_id: str, audio: tuple[int, np.ndarray]) -> tuple[str, str | None]:
-        """녹음 → (글, 안내 문구). 바로 보내지 않고 입력란에 넣어 사용자가 고친 뒤 보냄 (MVP v0.4.0)."""
+        """녹음 → (글, 안내 문구). 바로 보내지 않고 입력란에 넣어 사용자가 고친 뒤 보냄."""
         sr, data = audio
         pcm = stt.to_16k_mono(sr, data)
         path = media_files.save(self.db, self.save_dir, session_id, "voice", _wav(pcm))
@@ -1119,7 +1155,7 @@ class SessionController:
             scheduler.cancel_all(self.db)  # FR-FUP-06(점검 끄기)
         self.db.set_profile(**kw)
 
-    # --- 추천 피드백·실행 체크, 위기 오판 신고, 데이터 관리 (MVP v0.7.0) ---
+    # --- 추천 피드백·실행 체크, 위기 오판 신고, 데이터 관리 ---
     def feedback(self, aid: int, rank: int, vote: str | None = None, done: bool | None = None) -> dict:
         if vote not in (None, "", "up", "down"):
             raise ValueError("vote")
@@ -1201,7 +1237,7 @@ class SessionController:
             return {k: sum(x[k] for x in xs) / len(xs) for k in keys} if xs else None
         recent = [x for x in pts if x["at"] >= start]
         prev = [x for x in pts if start - timedelta(days=days) <= x["at"] < start]
-        a, b = mean(recent), mean(prev)  # 지난주 대비: 최근 7일 평균 - 그 전 7일 평균 (MVP v0.7.0)
+        a, b = mean(recent), mean(prev)  # 지난주 대비: 최근 7일 평균 - 그 전 7일 평균
         vs_week = {k: round(a[k] - b[k]) for k in keys} if a and b else None
         emo: dict[str, float] = defaultdict(float)
         for x in recent:
@@ -1241,4 +1277,4 @@ def _wav(pcm: np.ndarray) -> bytes:
 def prompt_version() -> str:
     """추천을 만든 프롬프트(persona.md + mindset.md)의 SHA-256 앞 10자. 개발자 콘솔의 프롬프트 버전과 같은 값."""
     import hashlib
-    return hashlib.sha256(llm_client.persona_prompt("mindset.md").encode("utf-8")).hexdigest()[:10]
+    return hashlib.sha256((llm_client.sheet() + llm_client.prompt("mindset.md")).encode("utf-8")).hexdigest()[:10]

@@ -38,16 +38,11 @@ def _ai(text, **kw):
 
 
 def test_lyric_line_on_paper():
-    t = '긴 하루였네요. "길었던 하루 끝에 작은 쉼표 하나"'
-    assert "<div class='lyric'>길었던 하루 끝에 작은 쉼표 하나</div>" in _ai(t)
-    assert "class='lyric'" not in _ai(t, plain=True) and "작은 쉼표 하나" in _ai(t, plain=True)  # 글은 그대로 남음
-    assert "class='lyric'" not in _ai('동료가 "괜찮았다"고 했군요.')  # 문장 가운데 인용은 가사가 아님
-    assert "class='lyric'>푸른빛 햇살이 머물던 곳<" in _ai("오늘은 쉼표 없이 달린 하루네요. '푸른빛 햇살이 머물던 곳'")  # Gemma가 쓰는 작은따옴표
-    assert "class='lyric'" not in _ai('팀장님께는 이렇게 말해 보세요. "이번 주는 일정이 어려워요"')  # 조언 문장을 꾸미지 않음
-    quoted = [{"speaker": "user", "kind": "text", "text": "나는 아무 쓸모가 없는 것 같아", "at": None},
-              {"speaker": "ai", "kind": "text", "text": '그 말이 마음에 남아요. "나는 아무 쓸모가 없는 것 같아."', "at": None}]
-    assert "class='lyric'" not in widgets.chat_html(quoted)  # 사용자의 힘든 말을 가사로 꾸미지 않음
-    assert "<script>" not in _ai('네. "<script>alert(1)</script>"')
+    t = "긴 하루였네요.\n“주머니에 볕이 들어”"  # 코드가 답 끝에 붙인 모양 (structurer.finish)
+    assert "긴 하루였네요.<div class='lyric'>주머니에 볕이 들어</div>" in _ai(t)
+    assert "class='lyric'" not in _ai(t, plain=True) and "주머니에 볕이 들어" in _ai(t, plain=True)  # 글은 그대로 남음
+    assert "class='lyric'" not in _ai('팀장님께는 이렇게 말해 보세요. "이번 주는 일정이 어려워요"')  # 모델이 쓴 인용은 꾸미지 않음
+    assert "<script>" not in _ai("네.\n“<script>alert(1)</script>”")
 
 
 def test_talk_reads_like_a_script():
@@ -75,7 +70,7 @@ def test_picture_off_conditions(make):
 
 
 def test_screens_follow_calm(make, monkeypatch):  # 부품이 아니라 화면 전환(go)을 거친 결과를 봄
-    ctl, db, _ = make(reply='긴 하루였네요. "작은 쉼표 하나"')
+    ctl, db, _ = make(reply="긴 하루였네요.\n“작은 쉼표 하나”")
     monkeypatch.setattr(app, "ctl", ctl)
     s = ctl.start()
     ctl.handle_text(s, "오늘 발표했어요")
@@ -278,9 +273,28 @@ def test_smiling_lifts_the_cheeks_and_face_outline_with_the_mouth_corners():
 
     for mood in fm.MOODS["smile"] + fm.MOODS["glad"]:
         corner = lift(mood, 645, 304.6)[0]
-        assert corner >= 3.3, mood  # 입꼬리
+        assert corner >= 2.7, mood  # 입꼬리. 위로 한계는 아래 온화한 미소 테스트에서 잼
         assert lift(mood, 633, 296)[0] >= corner * .45, mood  # 입꼬리 옆 볼의 윤곽
         assert lift(mood, 628, 278)[1] >= .3, mood  # 밀려 올라온 살로 광대 쪽 윤곽이 도톰해짐
+
+
+def test_smiling_mouth_is_a_gentle_even_curve():
+    """썩은 미소로 보인 원인 (2026-12-24): 입꼬리만 잡아당겨 입이 원래보다 세 배 넘게 휘고 V자에 가깝게 꺾임."""
+    fm = _face_tool()
+    x0, y0 = np.array(fm.LIP, float).T
+    for mood in fm.MOODS["smile"] + fm.MOODS["glad"]:
+        gx, gy = np.meshgrid(np.arange(630, 702, .25), np.arange(290, 325, .25))
+        px, py = fm.muscles(gx, gy, mood)
+        at = lambda x: np.unravel_index(np.hypot(px - x, py - np.interp(x, x0, y0)).argmin(), px.shape)
+        ends, mids = [at(644), at(662), at(688)], [at(653), at(675)]  # 입꼬리, 입 가운데, 그 중간
+        (lx, cx, rx), (ly, cy, ry) = zip(*((gx[i], gy[i]) for i in ends))
+        t = np.tan(np.deg2rad(7.5))  # 눈과 입이 기운 각도
+        drop = lambda x, y: (y - cy) - (x - cx) * t  # 입 가운데보다 얼마나 올라왔는지 (위가 -)
+        left, right = -drop(lx, ly), -drop(rx, ry)
+        assert 3.5 <= left <= 7 and 3.5 <= right <= 7, (left, right, mood)  # 옅지도 과하지도 않음
+        assert abs(left - right) <= 1, (left, right, mood)  # 양쪽이 같은 높이
+        for i, end in zip(mids, (left, right)):  # 입꼬리와 가운데의 중간 지점이 얼마나 올라왔는지: 원래 입과 둥근 곡선은 .2 안팎, V자는 .5, v0.22.3은 .39까지
+            assert -drop(gx[i], gy[i]) <= end * .3, (i, mood)
 
 
 def test_smiling_never_makes_the_lips_thicker_than_the_original():

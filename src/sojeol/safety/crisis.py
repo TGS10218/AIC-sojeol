@@ -48,7 +48,7 @@ def _grounded(evidence: str, text: str) -> bool:
 
 def _judge(text: str, context: str, model: str) -> CrisisOut | None:
     """LLM 판정, 실패하면 None. 위기라면서 근거가 글(이전 맥락 포함)에 없으면 None(불확실)으로 돌려줌:
-    LLM만으로는 위기로 보지 않되(치아 대화 오판, MVP v0.5.0), weak 키워드 규칙은 살아 있게 함 (재현율 우선)."""
+    LLM만으로는 위기로 보지 않되(치아 대화 오판), weak 키워드 규칙은 살아 있게 함 (재현율 우선)."""
     try:
         out = llm.complete_json(
             system=llm.prompt("crisis.md"),

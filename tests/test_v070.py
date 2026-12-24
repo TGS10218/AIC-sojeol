@@ -1,4 +1,4 @@
-"""MVP v0.7.0: 추천 다양성, 사용자별 가중치, 목표 확인 상한, 말투 제안, 피드백, 위기 오판 신고, 데이터 관리, 추이 렌더링."""
+"""추천 다양성, 사용자별 가중치, 목표 확인 상한, 말투 제안, 피드백, 위기 오판 신고, 데이터 관리, 추이 렌더링."""
 import json
 from datetime import timedelta
 from pathlib import Path

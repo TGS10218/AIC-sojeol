@@ -1,4 +1,4 @@
-"""컴패니언 기억 (F11 M2, FR-CMP-02): 사용자 사실 뽑기와 지금 대화와의 관련성."""
+"""컴패니언 기억 (FR-CMP-02): 사용자 사실 뽑기와 지금 대화와의 관련성."""
 import re
 
 from sojeol.core.models import MemoryOut

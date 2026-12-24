@@ -52,7 +52,7 @@ def test_ut_safe_04_rule_positive_llm_negative(monkeypatch):
 
 
 def test_ut_safe_04b_habitual_base_form_needs_context(monkeypatch):
-    """MVP v0.9.1 사용자 결정: 입버릇 같은 "죽고 싶어요"는 LLM이 맥락을 보고 아니라고 하면 작은 점수만."""
+    """사용자 결정: 입버릇 같은 "죽고 싶어요"는 LLM이 맥락을 보고 아니라고 하면 작은 점수만."""
     monkeypatch.setattr(crisis, "_judge", lambda *a: CrisisOut(kind="none", evidence="", crisis=False))
     g = crisis.gate("아 죽고 싶어요...", "", "m")
     assert not g.crisis and g.signal == "casual" and g.rule_ids
@@ -69,7 +69,7 @@ def test_ut_safe_05_rule_negative_llm_none(monkeypatch, caplog):
 
 
 def test_llm_crisis_needs_quoted_evidence(monkeypatch):
-    """LLM이 위기라 해도 근거 구절이 글에 없으면 위기로 보지 않음 (치아 대화 오판, MVP v0.6.0)."""
+    """LLM이 위기라 해도 근거 구절이 글에 없으면 위기로 보지 않음 (치아 대화 오판)."""
     from sojeol.core.models import CrisisOut
     from sojeol.llm import client as llm
     text = "깨진거 없고 피는 아마 안났을 것 같은데"

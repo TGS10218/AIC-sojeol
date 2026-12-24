@@ -6,7 +6,7 @@ import pytest
 from PIL import Image
 
 from sojeol import config
-from sojeol.core.models import Choice, CrisisOut, MemoryFact, MemoryOut, OptionsOut, StructureOut, TurnReplyOut
+from sojeol.core.models import TOPIC_MOOD, Choice, CrisisOut, MemoryFact, MemoryOut, OptionsOut, StructureOut, TurnReplyOut
 from sojeol.core.session import SessionController
 from sojeol.llm import client as llm
 from sojeol.store.db import DB
@@ -48,7 +48,7 @@ class FakeLLM:
             return CrisisOut(kind="suicide" if hit else "none", evidence=judged[:4] if hit else "", crisis=hit)
         if schema is TurnReplyOut:
             return TurnReplyOut(reply=self.reply, kind=self.kind,
-                                goal="돈 돌려받기" if self.kind == "confirm_goal" else None, image_caption=self.caption, mood=self.mood,
+                                goal="돈 돌려받기" if self.kind == "confirm_goal" else None, image_caption=self.caption, lyric=None, topic=next(t for t, m in TOPIC_MOOD.items() if m == self.mood),
                                 choices=[Choice(kind=k, label=l) for k, l in self.choices])
         if schema is MemoryOut:
             return MemoryOut(facts=[MemoryFact(text=t, sensitive=s) for t, s in self.facts])
@@ -273,7 +273,7 @@ def test_logs_routed_by_area_and_nature(tmp_path):
     assert "[음성인식]" in (day / "voice_warning.log").read_text(encoding="utf-8")
 
 
-# --- MVP v0.3.0 ---
+# --- 대화 열기·이름·지우기 ---
 def test_llm_schemas_have_no_empty_objects():
     """구조화 출력은 객체에 additionalProperties: false를 강제함. dict 필드는 늘 {}가 되므로 금지."""
     from anthropic.lib._parse._transform import transform_schema
@@ -342,7 +342,7 @@ def test_trim_ai_like_opener():
     from sojeol.analysis.structurer import trim_opener
     assert trim_opener("사용자님, 돈도 못 받으니 정말 속상하셨겠어요. 증거는 남아 있어요?") == "증거는 남아 있어요?"
     assert trim_opener("사용자님, 정말 힘드셨겠어요.") == "정말 힘드셨겠어요."
-    assert trim_opener("3개월이면 길죠. 증거 있어요?") == "3개월이면 길죠. 증거 있어요?"
+    assert trim_opener("면접이 내일이네요. 준비한 게 있어요?") == "면접이 내일이네요. 준비한 게 있어요?"
 
 
 def test_trend_one_point_per_session(make):
@@ -359,7 +359,7 @@ def test_trend_one_point_per_session(make):
 
 
 def test_report_per_round(make):
-    """분석할 때마다 대화창에 정리 안내가 남고, 회차마다 분석 결과가 따로 저장됨 (MVP v0.5.0)."""
+    """분석할 때마다 대화창에 정리 안내가 남고, 회차마다 분석 결과가 따로 저장됨."""
     from sojeol.core.models import MSG_REPORT
     ctl, _, _ = make()
     sid = talk(ctl, 1)
@@ -381,7 +381,7 @@ def test_rename_up_to_100(make):
 
 
 def test_confirm_goal_reaction_first_then_goal_with_title(make):
-    """목표 확인 턴: 직전 말에 대한 반응이 먼저, 호칭을 넣은 목표 되짚기가 마지막 말풍선 (MVP v0.6.0)."""
+    """목표 확인 턴: 직전 말에 대한 반응이 먼저, 호칭을 넣은 목표 되짚기가 마지막 말풍선."""
     ctl, db, _ = make(reply_kind="confirm_goal")
     ctl.update_settings(user_title="민수님")
     sid = ctl.start()
