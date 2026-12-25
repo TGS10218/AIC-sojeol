@@ -6,7 +6,7 @@ import pytest
 from PIL import Image
 
 from sojeol import config
-from sojeol.core.models import TOPIC_MOOD, Choice, CrisisOut, MemoryFact, MemoryOut, OptionsOut, StructureOut, TurnReplyOut
+from sojeol.core.models import AskOut, TOPIC_MOOD, Choice, CrisisOut, MemoryFact, MemoryOut, OptionsOut, StructureOut, TurnReplyOut
 from sojeol.core.session import SessionController
 from sojeol.llm import client as llm
 from sojeol.store.db import DB
@@ -46,6 +46,8 @@ class FakeLLM:
             hit = self.crisis or "끝내고 싶" in text or "유서" in text
             judged = messages[0]["content"].split("판정할 글:\n")[-1]
             return CrisisOut(kind="suicide" if hit else "none", evidence=judged[:4] if hit else "", crisis=hit)
+        if schema is AskOut:
+            return AskOut(who="바라는 것 없음", asks="셋 다 아님")
         if schema is TurnReplyOut:
             return TurnReplyOut(reply=self.reply, kind=self.kind,
                                 goal="돈 돌려받기" if self.kind == "confirm_goal" else None, image_caption=self.caption, lyric=None, topic=next(t for t, m in TOPIC_MOOD.items() if m == self.mood),

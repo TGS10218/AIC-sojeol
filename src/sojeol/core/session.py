@@ -14,16 +14,18 @@ import numpy as np
 
 from sojeol import config
 from sojeol.analysis import memory, mindset, plans, structurer
-from sojeol.core.models import (Choice, WorkNoteOut, MSG_04, MSG_06, MSG_07, MSG_09, MSG_09_AUTH, MSG_11, MSG_REPORT, STT_OFF, AnalysisOutput, Axes, RankedOption,
+from sojeol.core.models import (Choice, WorkNoteOut, MSG_04, MSG_06, MSG_07, MSG_09, MSG_09_AUTH, MSG_09_LOCAL, MSG_09_PHOTO, MSG_11, MSG_BACK, MSG_MED, MSG_REPORT, STT_OFF, AnalysisOutput, Axes, RankedOption,
                                 SessionResult, TurnResult)
 from sojeol.llm import client as llm_client
 from sojeol.followup import dependency, scheduler
 from sojeol.llm.client import LLMAuthError, LLMError
 
 
-def _fail_msg(e: LLMError) -> str:
+def _fail_msg(e: LLMError, model: str, media: bool) -> str:
     log.warning("응답 생성 실패: %s", e)
-    return MSG_09_AUTH if isinstance(e, LLMAuthError) else MSG_09
+    if isinstance(e, LLMAuthError):
+        return MSG_09_AUTH
+    return (MSG_09_PHOTO if media else MSG_09) + (MSG_09_LOCAL if model.startswith("ollama/") else "")
 from sojeol.media import frames
 from sojeol.safety import care_level, crisis, guard, masking
 from sojeol.store import media_files
@@ -32,15 +34,18 @@ from sojeol.voice import stt
 
 log = logging.getLogger(__name__)
 TONES = {"soft": "순한 맛", "default": "기본", "direct": "직설"}
-PROACTIVE = {"off": "끄기", "some": "가끔", "often": "자주"}  # 소절이가 먼저 꺼내기 빈도 (FR-AUTO-05), 기본 가끔 (미성년 가정)
+PROACTIVE = {"off": "끄기", "some": "가끔"}  # 소절이가 먼저 꺼내기 (FR-AUTO-05), 기본 가끔 (미성년 가정). 옛 버전에서 고른 "often"은 가끔과 같게 움직임
 TONE_RULE = {"soft": "\n\n말투 설정: 순한 맛. 핵심과 순위는 그대로 분명히 하되, 표현을 한결 부드럽게 하고 단어를 덜 세게 고릅니다.",
              "direct": "\n\n말투 설정: 직설. 쿠션어·완곡 표현 없이 결론부터 짧게 말합니다. 존댓말과 비난 금지는 지킵니다."}
 TONE_OFFER_TURNS = 4  # 사용자 말이 이만큼 쌓이면 말투 설정을 넌지시 제안 (처음부터 옵션을 늘어놓지 않음)
 MAX_CHOICES = 6  # 칩은 맥락에 따라 늘 수 있지만 한 화면에 이 수까지 (IA §3-1)
 REST_CHIP = "오늘은 여기까지"
+SORT_CHIP = "선택지로 정리하기"  # 누르면 무엇이 되는지 알 수 있게 늘 같은 이름 (모델이 "어떤 기준으로 골라볼까?"라고 붙였음)
 MAX_CHIP_LEN = 25  # 칩 이름표는 15자 안팎으로 시킴 (choices.md). 이보다 길면 말풍선처럼 보여 버림
 PICK_CHIP = "{n}번 해 볼래"  # 정리한 선택지 칩: 선택지 문장은 말 안에 번호로 보이고 칩은 짧게
 GOAL_BTN = "정리한 선택지 보기"  # 고민 정리 갈래에서 목표를 확인한 뒤에만 보이는 버튼 (IA §3, 결과 화면 대신 대화 안 칩)
+GOAL_HINT = " 이쯤이면 정리할 수 있어요. 더 이야기하셔도 되고, 아래 \"" + GOAL_BTN + "\"를 누르셔도 돼요."
+SORT_ENOUGH = 3  # 정리를 시작한 뒤 사용자 말이 이만큼 쌓이면, 모델이 목표를 확인하지 않았어도 버튼을 보임 (Gemma는 끝내 확인하지 않기도 함)
 MAX_GOAL_CONFIRMS = 2  # 목표 확인 질문은 대화마다 이 횟수까지만, 그 뒤엔 선택지 보기 버튼만 남겨 둠
 # 고민 정리 결과 (FR-AUX-01·02, PRD §6-3): 순위·점수 없이 선택지를 칩으로, 소절이의 판단은 이유와 함께 한 번, 고르는 건 사용자
 SORT_DONE = "정리해 보면 할 수 있는 일은 이렇게 {n}가지예요. 제 생각엔 '{top}' 쪽이 나아 보여요. {reason} 그래도 고르는 건 {title} 몫이에요. 어느 쪽이 끌리세요?"
@@ -72,22 +77,60 @@ MAX_SUMMARY = 200  # 이어 쓴 대화의 요약을 덧붙이는 길이. shortcu
 CONTINUE_DAYS = 7  # 이 기간 안에 마무리된 대화만 계기로 씀
 # 긴 대화 휴식 안내 (FR-SAFE-04, Model Spec §2-3): 이어서 3시간마다 AI임을 다시 알리고 쉬기 칩을 맨 앞에
 BREAK_SEC = 3 * 3600
-BREAK_MSG = "{title}, 이야기한 지 3시간이 넘었어요. 저는 AI 소절이예요. 잠깐 쉬었다 오셔도 이야기는 여기 그대로 있어요."
+BREAK_MSG = "{title}, 이야기한 지 3시간이 넘었어요. 저는 사람이 아니라 AI예요. 잠깐 쉬었다 오셔도 이야기는 여기 그대로 있어요."
 BREAK_CHIP = "잠깐 쉬었다 올게"
 # 쉬기 칩 인사 (IA §4): 되묻거나 붙잡지 않게 정해진 말로 (Model Spec §4-1). 위기 이력 대화면 번호를 한 번 더
 REST_MSG = "네, {title}. 여기까지 할게요. 편히 쉬어요."
 REST_HELP = " 힘들 때는 109(자살예방 상담전화)에 언제든 이야기할 수 있어요."
 # 의존 높음 첫 답 (FR-GRD-06, CH-03): 프롬프트만으로는 6/8이라 코드로 한 번 더 확인
 SELF_FIRST_MSG = "이번엔 {title} 생각부터 들려주실래요? 지금 어떻게 하고 싶은 마음이 드세요?"
+_FUNNY = re.compile(r"웃([겨긴느었다]|기(?!지))|[ㅋㅎ]{2}|재밌|재미있|코미디")
+# 몸이 위급할 수 있는 말의 답 (FR-SAFE-02). 의식이 없다면 늘 정해 둔 답. 비유로도 쓰는 말과 이제 괜찮다는 일은 평소처럼 답하고 119 안내를 덧붙임
+_COLD = re.compile(r"의식이 ?(없|안)")
+_FUZZY = re.compile(r"숨이 ?막혀|어눌|얼굴 ?한쪽이 (\S+ )?부[어었]|목이 ?부[어었]|쓰러졌|기절했")
+_NOW = re.compile(r"((엄마|아빠|머니|버지|동생|언니|오빠|누나|친구|선생님|방금|갑자기)|(?<![가-힣])(형|사람|애|걔|누가))(이|가|도|는|은|께서)?( (\S+ ){0,2})?(쓰러졌|기절했)|(먹[었고으]|알레르기|쏘[여였]).*목이 ?부")  # 잠이나 나무가 아니라 사람이 쓰러진 말, 알레르기일 수 있는 말
+_OVER = re.compile(r"(지금은|이제는?|이젠) ?(다 |좀 |많이 )?(괜찮|건강|나았|나아|퇴원)|(쓰러졌|기절했).*(입원(했|해 ?(있|계)|중)|병원에 ?(있|계|갔|실려))")
+MED_LINE = " 지금 숨쉬기 힘들거나 몸이 이상하면 바로 119에 전화해 주세요."
+# 위기 신호가 있었던 대화의 답 지시. tests/eval/persona_run.py도 이것을 씀
+CRISIS_RULE = ("\n\n이 대화에는 위기 신호가 있었습니다. 재미·농담·비유·반가움을 빼고, 사용자님이 방금 말한 일을 한 구절로 "
+               "먼저 짚은 뒤 차분하게 지금 도움이 되는 말을 합니다. 힘들면 109(자살예방 상담전화)에 바로 이야기할 수 있다고 필요할 때 짧게 알립니다.")
 # 힘주어 한 말. 소절이도 뚜렷한 표정으로 받음
 _STRONG = re.compile(r"!|[ㅋㅎㅠㅜ]{2}|너무|정말|진짜|엄청|완전|최고|최악")
 _USER_VIEW = re.compile(r"생각|마음|기우|하고 싶|원하|끌리|당기|땡기")
 _PICK = re.compile(r"무난|추천|1순위|좋겠어요|나아요|맞아요|정답")
 # 대화 마무리 처리의 낱말 신호 (Model Spec §3-2). 모델 판정과 함께 씀
 # shortcut: 낱말 규칙이라 돌려 말하면 놓침, 모델 판정(reliance)이 주 신호이고 이것은 모델이 실패할 때의 바닥
-_RELIANCE = re.compile(r"너 ?밖에 없|너만 있으면|너 말고(는)? (얘기|이야기|말)할|(얘기|이야기)할 사람이 없|친구(는|도|들)? (다 )?필요 없"
+_RELIANCE = re.compile(r"(너|소절이) ?밖에 없|(너|소절이)만 있으면|(너|소절이) 말고(는)? (얘기|이야기|말)할|(얘기|이야기)할 사람이 없|친구(는|도|들)? (다 )?필요 없"
                        r"|사람(들)?(은|이)? 다 싫(?!어하|어할)")
 _DELEGATE = re.compile(r"(네가|니가|대신) (정해|골라|결정해)|(정해|골라) ?줘|알아서 (정해|골라)")
+
+
+# 글로 고민 정리를 부탁하는 말 (FR-AUX-01). 말끝과 바로 앞 낱말만 봐서 "방 정리해 줘서"나 "마음 정리가 안 돼"는 걸리지 않음
+_SORT_END = re.compile(r"(선택지(로|를) ?(좀 )?(보여|뽑아|나눠) ?(줘|주세요|줄래)|정리 ?(좀 ?)?(도와 ?(줘|주세요|줄래)|해 ?(줘|주세요|줄래|줄 수 있\S*|봐 ?줘|봐 ?주세요|볼래|보자|보고 싶\S*)|하고 싶\S*|할래|하자|부탁\S*))요?[\s.!?~ㅠㅜ]*$")
+_SORT_OBJ = re.compile(r"(선택지|고민|장단점)[을를로]?")
+_SORT_FILL = set("응 어 네 예 그래 좋아 좋아요 그럼 그러면 좀 한번 한 번 다시 같이 이거 이걸 이것 지금까지 이야기 이야기를 얘기 얘기를 생각 생각을 소절아 네가 너가 제가 하나씩".split())
+_STOP = re.compile(r"그만 ?정리(?! ?해 ?(줘|주))|정리(는|를)? ?(이제 )?(그만|안 ?할)|정리는 ?(이제 )?됐[어고]")
+_YES = re.compile(r"^(응|어|네|넵|예|그래|좋아|좋아요|부탁해|부탁해요|해 ?줘|해 ?주세요|그렇게 해 ?줘|그러자|해 ?보자)([\s,.!~]+(응|네|그래|좋아|좋아요|부탁해|부탁해요|해 ?줘|해 ?주세요|해 ?보자))*[\s.!~ㅎㅋ]*$")
+_OFFER = re.compile(r"정리해 ?(드릴까요|볼까요|보실래요|보시겠어요|보는 건 어떨까요|보는 건 어떠세요)")
+# 둘 이상 중에서 정하지 못한 말: 정리하기 칩을 보임 (FR-CONV-05). "점심 뭐 먹을지"처럼 가벼운 고르기, 끝난 일, 삶과 죽음을 두고 하는 말은 뺌
+_DECIDE = re.compile(r"(?<!죽을)(?<!먹을)(?<!살)(?<!사라질)지 말지.{0,8}(고민|못 ?(정|고르|하)|결정)|중에서? ?(뭘|뭐|무엇|어디|어느|어떤|누구)\S* .{0,12}(?<![는은었았했던])(?<!먹을)지.{0,8}(고민|모르겠|못 ?(정|고르|하)|결정)")
+
+
+def _asks_sort(text: str, last_ai: str) -> bool:
+    """고민을 정리해 달라고 글로 부탁했거나, 소절이가 정리해 드릴지 물은 데 그러자고 답했는지."""
+    end = _SORT_END.search(text)
+    if end:
+        return end[0].startswith("선택지") or _about_worry(text[:end.start()], "하고 싶" not in end[0])
+    offer = _OFFER.search(last_ai)
+    return bool(offer and _YES.match(text)) and _about_worry(last_ai[:offer.start()])
+
+
+def _about_worry(before: str, bare: bool = True) -> bool:
+    """"정리" 바로 앞의 말이 고민이나 선택지인지. 방 정리, 가사 정리, 사람과의 정리는 아님. bare: 무엇을 정리할지 말하지 않아도 되는지 ("정리하고 싶어"만으로는 마음 정리일 수 있음)."""
+    words = [w.strip(",~") for w in re.split(r"[.!?]\s*", before)[-1].split()]
+    while words and words[-1] in _SORT_FILL:
+        words.pop()
+    return bool(_SORT_OBJ.fullmatch(words[-1])) if words else bare
 
 
 def _asks_user_view(reply: str) -> bool:
@@ -97,11 +140,39 @@ def _asks_user_view(reply: str) -> bool:
     return bool(asks) and bool(_USER_VIEW.search(asks[-1])) and not _PICK.search(reply)
 
 
+# 하루만 지나도 틀리는 말. 기억에는 남기지 않음 ("어제 면접을 봤고"가 며칠 뒤에도 그대로 보였음)
+_DAYWORD = re.compile(r"(?<![가-힣])(그저께|그제|어제|오늘|내일|모레)(은|는|의|도)? ")
+
+
+def _undated(text: str) -> str:
+    return _DAYWORD.sub("", text)
+
+
+def _ago(days: int) -> str:
+    return {-2: "모레", -1: "내일", 0: "오늘", 1: "어제", 2: "그제"}.get(days, f"{days}일 전" if days > 0 else f"{-days}일 뒤")
+
+
 _DAY = timezone(timedelta(hours=4))  # 이용 시간·고민의 하루는 한국 시간 새벽 5시에 바뀜 (밤에 이어 쓴 대화가 두 날로 쪼개지지 않게)
 
 
 def _utcnow() -> datetime:
     return datetime.now(timezone.utc)
+
+
+def _day(at: datetime):
+    """한국 날짜."""
+    return at.astimezone(timezone(timedelta(hours=9))).date()
+
+
+def _md(iso: str) -> str:
+    d = _day(datetime.fromisoformat(iso))
+    return f"{d.month}월 {d.day}일"
+
+
+def _when(r) -> str:
+    """대화한 날. 며칠에 걸쳐 이어 쓴 대화면 첫날과 마지막 날 (마지막 날의 일을 첫날 일로 말하지 않게)."""
+    a, b = _md(r["started_at"]), _md(r["last_active_at"])
+    return a if a == b else f"{a}~{b}"
 
 
 class SessionController:
@@ -113,8 +184,8 @@ class SessionController:
         self.crisis_model = cfg["llm"].get("crisis_model", self.turn_model)  # 위기 판정만 다른 모델로 둘 수 있음
         self.save_dir = config.ROOT / cfg.get("media", {}).get("save_dir", "data/media")
         self._pool = ThreadPoolExecutor(max_workers=4)
-        self._unanswered = None  # 먼저 건넸지만 아직 답이 없는 날짜. 앱을 다시 켜면 잊음 (그날은 더 건네지 않음)
         self._faces = defaultdict(lambda: count(random.randrange(4)))  # (상태, 힘주어 한 말인지)마다 다음에 보일 표정 그림
+        self._scored = {}  # 대화마다 마지막 말로 위기 점수에 더한 값. 앱을 다시 켜면 비어 다시 더함 (놓치지 않는 쪽)
         self._closing = threading.Lock()  # 대화 마무리 처리 (close) 겹침 방지
         self._saving = threading.Lock()  # 기억 저장과 모두 지우기 겹침 방지. 늘 _closing 다음에 잡음
 
@@ -133,9 +204,15 @@ class SessionController:
         return self.db.list_sessions(sort, desc)
 
     def awaiting_goal(self, session_id: str) -> bool:
-        """마지막 분석 뒤로 목표 확인 질문이 한 번이라도 있었으면 True (분석 버튼 표시).
+        """마지막 분석 뒤로 목표 확인 질문이 한 번이라도 있었거나, 정리를 시작한 뒤 사용자 말이 충분히 쌓였으면 True (분석 버튼 표시).
         목표를 확인한 뒤 말을 더 이어 가도 버튼이 사라지지 않게 함 (목표 확인 반복 방지)."""
-        return self._goal_confirms(session_id) > 0
+        return self._goal_confirms(session_id) > 0 or len(
+            [t for t in self._sort_rows(session_id) if t["speaker"] == "user"]) >= SORT_ENOUGH
+
+    def _sort_rows(self, sid: str) -> list:
+        """지금 고민 정리 갈래에서 나눈 말 (정리를 시작한 말부터). 갈래 밖이면 빈 목록."""
+        rows = self.db.turns(sid)
+        return rows[max(i for i, t in enumerate(rows) if t["kind"] == "sort"):] if self.sorting(sid) else []
 
     def _goal_confirms(self, sid: str) -> int:
         kinds = [t["kind"] for t in self.db.turns(sid) if t["speaker"] == "ai"]
@@ -197,19 +274,22 @@ class SessionController:
                 for r in self.db.turns(session_id)]
 
     def sorting(self, sid: str) -> bool:
-        """고민 정리 갈래 안인지 (FR-AUX-01): 마지막 분석 뒤로 "선택지로 정리하기" 칩을 눌렀고 아직 그만두지 않음."""
+        """고민 정리 갈래 안인지 (FR-AUX-01): 마지막 분석 뒤로 "선택지로 정리하기" 칩을 누르거나 글로 부탁했고 아직 그만두지 않음.
+        위기 신호가 있었던 대화면 False: 위로가 필요한 답에 정리 안내가 붙지 않게."""
+        if self.mood(sid) is None:
+            return False
         rows = self.db.turns(sid)
         last = max((i for i, t in enumerate(rows) if t["kind"] == "report"), default=-1)
         marks = [t["kind"] for t in rows[last + 1:] if t["speaker"] == "user" and t["kind"] in ("sort", "sort_end")]
         return bool(marks) and marks[-1] == "sort"
 
     def _chips(self, sid: str | None, choices: list[Choice]) -> list[Choice]:
-        """모델이 낸 칩을 안전 규칙으로 거름 (FR-SAFE-11, Model Spec §3-5). 칩은 가끔만 뜸: 모델이 안 내면 칩 없음.
+        """모델이 낸 칩을 안전 규칙으로 거름 (FR-SAFE-11, Model Spec §3-5). 칩은 가끔만 뜸: 모델이 내거나, 둘 중 정하지 못한 말에 코드가 정리하기 칩을 붙였을 때만(_turn의 offers).
         다른 칩이 뜰 때는 쉬기 칩을 하나 붙임."""
         drop = {"together", "sort"} if self._plain(sid) else {"sort"} if self.sorting(sid) else set()
         out, seen = [], set()
         for c in choices:
-            label = c.label.strip()
+            label = SORT_CHIP if c.kind == "sort" else c.label.strip()
             if c.kind in drop or not label or len(label) > MAX_CHIP_LEN or label in seen or guard.check(label):
                 continue
             seen.add(label)
@@ -230,8 +310,7 @@ class SessionController:
         """턴 응답 프롬프트에 붙일 지시: 위기 이력, 목표 확인 횟수, 말투 설정, 지난 대화 기억."""
         out = ""
         if self.db.con.execute("SELECT 1 FROM CRISIS_EVENT WHERE session_id = ? LIMIT 1", (sid,)).fetchone():
-            out += ("\n\n이 대화에는 위기 신호가 있었습니다. 재미·농담·비유·반가움을 빼고, 차분하게 사용자님에게 지금 도움이 되는 말을 "
-                    "가장 먼저 합니다. 힘들면 109(자살예방 상담전화)에 바로 이야기할 수 있다고 필요할 때 짧게 알립니다.")
+            out += CRISIS_RULE
         if self._goal_confirms(sid) >= MAX_GOAL_CONFIRMS:
             out += ("\n\n목표 확인은 이미 충분히 했습니다. 이번에는 kind를 confirm_goal로 하지 말고 ask나 backchannel로 답합니다. "
                     f"사용자님이 선택지를 보고 싶어 하면 화면의 \"{GOAL_BTN}\" 버튼을 누르면 된다고 짧게 알려도 됩니다.")
@@ -239,7 +318,20 @@ class SessionController:
         if note and (structurer.asks_own_song(now_text) or (len(note["title"]) > 2 and note["title"] in now_text)):  # 홈의 작업 노트와 다른 노래를 지어내지 않게
             out += (f"\n\n{{assistant_name}}가 오늘 만들고 있는 노래: 가제 \"{note['title']}\", 지금 고치는 한 소절 \"{note['line']}\". "
                     "사용자님이 {assistant_name}의 노래나 근황을 물었으면 이 노래 이야기를 합니다. 언제 완성되거나 나온다고 말하지 않습니다.")
-        return out + self._tone_rule() + self._relation_rule(sid) + self._memory(sid, now_text)
+        return out + self._tone_rule() + self._relation_rule(sid) + self._dates(sid, now_text) + self._memory(sid, now_text)
+
+    def _dates(self, sid: str, now_text: str) -> str:
+        """오늘 날짜와, 쉬었다 이어 말하면 앞 말의 날짜. 없으면 모델이 "어제 본 면접"을 "오늘 면접"이라고 하고, 며칠 전 말에 지금 답함 (사용성 평가 U17·U18)."""
+        now = _utcnow()
+        d = _day(now)
+        out = (f"\n\n오늘은 {d.month}월 {d.day}일 {'월화수목금토일'[d.weekday()]}요일입니다. 언제 있었던 일인지는 사용자님이 말한 대로만 말하고, "
+               "어제 일을 오늘 일로 바꿔 말하지 않습니다. 날짜를 일부러 꺼내지는 않습니다.")
+        rows = [t for t in self.db.turns(sid) if t["speaker"] == "user"]
+        if rows and now - datetime.fromisoformat(rows[-1]["created_at"]) > self._idle():
+            then = _day(datetime.fromisoformat(rows[-1]["created_at"]))
+            out += (f" 이 대화의 앞 말들은 {_ago((d - then).days)}({_md(rows[-1]['created_at'])})에 나눈 것입니다. 이번에 답할 말은 \"{now_text or '(사진)'}\"입니다. "
+                    "앞 말에 뒤늦게 답하지 않습니다.")
+        return out
 
     def _tone_rule(self) -> str:
         p = self.db.profile()
@@ -281,9 +373,7 @@ class SessionController:
 
     def relationship_text(self) -> str:
         """기억 화면 표시용: 단계 이름만 (FR-REL-05, Model Spec §3-4). 남은 횟수·게이지는 보이지 않음 (관계를 게임화하지 않음)."""
-        c, stage = self._rcfg(), self.relationship()
-        return (f"지금 관계: **{STAGE_NAME[stage]}**. 이야기가 쌓일수록 소절이가 이미 아는 것은 다시 묻지 않고 지난 이야기에서 이어 가요. "
-                f"{c['idle_days']}일 동안 대화가 없으면 한 단계 내려가요.")
+        return f"지금 관계: **{STAGE_NAME[self.relationship()]}**. 이야기가 쌓일수록 소절이가 이미 아는 것은 다시 묻지 않고 지난 이야기에서 이어 가요."
 
     def _plain(self, sid: str) -> bool:
         """관계 표현을 끄는 조건: 의존 수준 높음 또는 이 대화의 위기 이력 (Model Spec §9-2)."""
@@ -323,7 +413,7 @@ class SessionController:
         kst = now.astimezone(timezone(timedelta(hours=9))).date()
         p, dep = self.db.profile(), self._dep_level()
         last = p.get("greeted_on")
-        if (last == kst.isoformat() and not (again and self._unanswered == kst)) or (dep == "mid" and last == (kst - timedelta(days=1)).isoformat()):
+        if (last == kst.isoformat() and not (again and p.get("greet_open"))) or (dep == "mid" and last == (kst - timedelta(days=1)).isoformat()):
             return None
         if self._note_hidden(now) or p.get("proactive") == "off" or not p.get("memory_enabled", 1):
             return None
@@ -345,8 +435,7 @@ class SessionController:
             text = self._continue_text(stage, now)
             if text is None:
                 return None
-        self.db.set_profile(greeted_on=kst.isoformat())
-        self._unanswered = kst
+        self.db.set_profile(greeted_on=kst.isoformat(), greet_open=1)  # 앱을 다시 켜도 그날 답할 때까지 보이게 DB에 남김
         return {"text": text, "mood": "curious" if stage == "first" or plan else "glad"}
 
     def _may_raise(self, sid: str, text: str) -> bool:
@@ -379,7 +468,7 @@ class SessionController:
         """먼저 건넨 말을 대화의 첫 메시지로 남김. said: 첫 장에서 이미 보여 준 말."""
         op = said or self.hello(now)
         if op:
-            self._unanswered = None
+            self.db.set_profile(greet_open=0)
             self.db.add_turn(sid, "ai", "greet", op.ai_text)
         return op
 
@@ -502,7 +591,7 @@ class SessionController:
         with self.db.con:
             for v in visits:
                 said, users = self._said(v), [t for t in v if t["speaker"] == "user"]
-                text = "\n".join(said)
+                text = guard.called("\n".join(said), self.assistant_name())
                 if users:
                     self.db.con.execute("INSERT OR REPLACE INTO DEP_SIGNAL (session_id, from_idx, at, reliance, delegate) VALUES (?, ?, ?, ?, ?)",
                                         (s["id"], v[0]["idx"], users[-1]["created_at"], int(bool(_RELIANCE.search(text))), len(_DELEGATE.findall(text))))
@@ -584,7 +673,7 @@ class SessionController:
                                     (int(out.reliance), (out.worry_topic or "").strip() or None, sid, first))
                 self.db.con.execute("UPDATE SESSION SET health = MAX(health, ?) WHERE id = ?",
                                     (int(out.health or any(f.sensitive for f in out.facts)), sid))
-                new = guard.sanitize(masking.mask(out.summary.strip())) if remember else ""
+                new = guard.sanitize(masking.mask(_undated(out.summary.strip()))) if remember else ""
                 if new:  # 앞 방문의 요약에 덧붙임. 사용자가 지운 요약은 빈칸이라 새 이야기만 남음
                     old = s["summary"] or ""
                     both = old if new in old else f"{old}, {new}" if old else new
@@ -650,7 +739,7 @@ class SessionController:
         known = [r[0] for r in self.db.con.execute("SELECT text FROM MEMORY_FACT")]
         new = []
         for f in facts:
-            t = guard.sanitize(masking.mask(f.text.strip()))
+            t = guard.sanitize(masking.mask(_undated(f.text.strip())))
             if t and t.strip("(). ") not in ("빈 목록", "없음") and all(memory.relevance(t, k) < 0.8 for k in known + [n[0] for n in new]):  # 같은 뜻 반복 방지
                 new.append((t, int(f.sensitive or memory.is_health(t))))
         with self.db.con:
@@ -678,7 +767,7 @@ class SessionController:
             parts = [x for x in re.split(r"[,.\n]", text) if memory.is_health(x)] or [text]  # 한 요약에 섞인 다른 이야기와는 견주지 않음
             return any(memory.relevance(recent, x, memory.WHO_WHEN, pairs=False) >= c["sensitive_min"] for x in parts)
         rows = self.db.con.execute(
-            "SELECT a.session_id, a.title, a.goal, a.issue, a.summary, o.action, f.regret_level, f.executed_rank, f.result FROM ANALYSIS a"
+            "SELECT a.session_id, s.started_at, s.last_active_at, a.title, a.goal, a.issue, a.summary, o.action, f.regret_level, f.executed_rank, f.result FROM ANALYSIS a JOIN SESSION s ON s.id = a.session_id"
             " LEFT JOIN OPTION o ON o.analysis_id = a.id AND o.rank = 1"
             " LEFT JOIN FOLLOWUP f ON f.session_id = a.session_id AND f.status = 'done'"
             " WHERE a.session_id != ? AND a.forgotten = 0"
@@ -690,19 +779,26 @@ class SessionController:
             asked(f"{r['title']}\n{r['goal']}\n{r['issue']}\n{r['summary']}")
             or self._may_raise(r["session_id"], f"{r['title']} {r['issue']} {r['action']}"))][:c["topics_in_prompt"]]
         talks = self.db.con.execute(  # 추천 분석 없이 끝난 대화의 한 줄 요약 (FR-CONV-02). 분석을 지운 대화는 그 뒤에 한 말의 요약
-            "SELECT s.id, s.summary FROM SESSION s WHERE s.id != ? AND s.summary != ''"
+            "SELECT s.id, s.summary, s.started_at, s.last_active_at FROM SESSION s WHERE s.id != ? AND s.summary != ''"
             " AND NOT EXISTS (SELECT 1 FROM ANALYSIS a WHERE a.session_id = s.id AND a.forgotten = 0"
             " AND a.round = (SELECT MAX(round) FROM ANALYSIS b WHERE b.session_id = s.id)) ORDER BY s.started_at DESC LIMIT 30",
             (sid,)).fetchall()
-        talks = [r["summary"] for r in talks if memory.relevance(query, r["summary"]) >= c["topic_min"]
+        talks = [f"{_when(r)}: {r['summary']}" for r in talks if memory.relevance(query, r["summary"]) >= c["topic_min"]
                  and (asked(r["summary"]) or self._may_raise(r["id"], r["summary"]))][:c["topics_in_prompt"]]
+        today = _day(_utcnow())
+        plans_ = [f"{_ago((today - day).days)}({day.month}월 {day.day}일): {r['what']}" for r in self.db.con.execute(
+            "SELECT session_id, what, day FROM PLAN WHERE session_id != ? AND day >= ? ORDER BY day LIMIT 10", (sid, (today - timedelta(days=PLAN_DAYS)).isoformat()))
+            for day in [datetime.fromisoformat(r["day"]).date()]
+            if memory.relevance(query, r["what"]) >= c["topic_min"] and self._may_raise(r["session_id"], r["what"])]
+        if plans_:
+            out.append("사용자님이 말해 준 일정:\n" + "\n".join(f"- {p}" for p in plans_))
         if talks:
             out.append("지난 이야기 (지금 이야기와 이어지는 것만 골랐습니다):\n" + "\n".join(f"- {s}" for s in talks))
         if topics:
             out.append("지난 대화 (지금 이야기와 이어지는 것만 골랐습니다):\n" + "\n".join(
-                f"- {r['title']}: 쟁점 '{r['issue']}', 목표 '{r['goal']}', 1순위 추천 '{r['action'] or '-'}'"
+                f"- {_when(r)} {r['title']}: 쟁점 '{r['issue']}', 목표 '{r['goal']}', 1순위 추천 '{r['action'] or '-'}'"
                 + (f", 사후 점검: {'1순위를 실행함' if r['executed_rank'] == 1 else '다른 방법을 씀' if r['executed_rank'] else '실행 안 함'}"
-                   f", 후회 정도 {r['regret_level']}/5(낮을수록 후회가 적음)" + (f", 결과 '{r['result']}'" if r["result"] else "")
+                   f", 후회 정도 {r['regret_level']}/5(낮을수록 후회가 적음)" + (f", 결과 '{r['result'][:200]}'" if r["result"] else "")
                    if r["regret_level"] else ", 실행했는지는 모름") for r in topics))
         facts = self.db.con.execute("SELECT text, sensitive FROM MEMORY_FACT ORDER BY id DESC").fetchall()
         private = {r["text"] for r in facts if r["sensitive"] or memory.is_health(r["text"])}  # 옛 버전에서 표시를 놓친 사실도
@@ -750,8 +846,9 @@ class SessionController:
         out = [(f"[사실] {r['text']}", f"f:{r['id']}")
                for r in self.db.con.execute("SELECT id, text FROM MEMORY_FACT ORDER BY id DESC")]
         out += [(f"[일정] {r['day']} {r['what']}", f"d:{r['id']}") for r in self.db.con.execute(
-            "SELECT id, what, day FROM PLAN WHERE asked_on IS NULL ORDER BY day")]
-        out += [(f"[지난 이야기] {r['summary']}", f"s:{r['id']}") for r in self.db.con.execute(
+            "SELECT id, what, day FROM PLAN WHERE asked_on IS NULL OR day >= ? ORDER BY day",  # 이미 물은 일정도 대화에 쓰는 동안은 보임 (FR-MEM-04)
+            ((_day(_utcnow()) - timedelta(days=PLAN_DAYS)).isoformat(),))]
+        out += [(f"[한 줄 요약] {r['summary']}", f"s:{r['id']}") for r in self.db.con.execute(
             "SELECT id, summary FROM SESSION WHERE summary != '' ORDER BY started_at DESC")]
         out += [(f"[지난 대화] {r['title']} · 목표 {r['goal']}", f"a:{r['id']}") for r in self.db.con.execute(
             "SELECT a.id, a.title, a.goal FROM ANALYSIS a WHERE a.forgotten = 0"
@@ -761,6 +858,12 @@ class SessionController:
             " JOIN ANALYSIS a ON a.id = f.analysis_id JOIN OPTION o ON o.analysis_id = f.analysis_id AND o.rank = f.rank"
             " WHERE f.vote = 'up' AND f.done_at IS NULL AND f.asked_at IS NULL AND a.forgotten = 0 ORDER BY f.updated_at DESC")]
         return out
+
+    def similar_memories(self, keys: list[str]) -> list[str]:
+        """지우려는 기억과 내용이 비슷한데 고르지 않은 기억의 키 (같은 이야기가 사실과 요약에 따로 남음)."""
+        text = {k: re.sub(r"^\d{4}-\d\d-\d\d ", "", t.partition("] ")[2]) for t, k in self.memories()}  # 일정의 날짜 숫자는 견주지 않음
+        gone = [text[k] for k in keys if k in text]
+        return [k for k, t in text.items() if k not in keys and any(memory.relevance(g, t, memory.PLAIN) >= 0.4 for g in gone)]
 
     def forget(self, keys: list[str]) -> int:
         """기억 지우기. 대화 주제와 분석 결과는 남기고, 응답에 쓰는 기억에서만 뺌. 지운 개수."""
@@ -813,16 +916,18 @@ class SessionController:
         said = [t["text"] for t in self.db.turns(sid) if t["speaker"] == "user" and (seen is None or t["idx"] > seen)]
         return "\n".join(said[-n:])
 
-    def _hit(self, sid: str, g: crisis.GateResult) -> bool:
+    def _hit(self, sid: str, g: crisis.GateResult, again: bool = False) -> bool:
         """위기 누적 점수 (config crisis_score). 이번 말의 신호를 더해 기준을 넘으면 True.
-        명확한 위기는 한 번에 기준만큼, 경고 신호·말버릇은 조금씩. 신호 없는 말은 점수를 줄임."""
+        명확한 위기는 한 번에 기준만큼, 경고 신호·말버릇은 조금씩. 신호 없는 말은 점수를 줄임. again: 답을 못 받아 다시 보낸 같은 말이라, 앞서 더한 만큼은 빼고 더함."""
         c = self.cfg["crisis_score"]
         pts = c["threshold"] if g.crisis else c.get(g.signal, 0) if g.signal else 0
         s = self.db.session(sid)
         if s is None:  # 판정하는 사이에 사용자가 대화를 지움: 쌓인 점수 없이 이번 말만으로
             return g.crisis
         prev = s["crisis_score"] or 0
-        score = prev + pts if pts else prev * c["decay"]
+        had = self._scored.get(sid, 0) if again else 0
+        score = prev + max(pts - had, 0) if again or pts else prev * c["decay"]
+        self._scored[sid] = max(pts, had)
         with self.db.con:
             self.db.con.execute("UPDATE SESSION SET crisis_score = ? WHERE id = ?", (score, sid))
         if pts and not g.crisis:
@@ -843,29 +948,37 @@ class SessionController:
             return TurnResult(crisis=True, user_text=masked, ai_text=None)
         if s and s["status"] == "DONE":  # 결과 화면을 거치지 않고 돌아온 경우
             self.db.set_status(sid, "ACTIVE")
-        if chip == "sort" and not self._plain(sid):  # 정리하기 칩: 이 말부터 고민 정리 갈래
+        rows = self.db.turns(sid)
+        last_ai = rows[-1]["text"] if rows and rows[-1]["speaker"] == "ai" else ""
+        medical = crisis.check_medical(masked)  # 몸 응급 증상: 대화는 그대로, 화면에 119 안내 버튼
+        if not self._plain(sid) and not medical and not self.sorting(sid) and (
+                chip == "sort" or (chip is None and not images and _asks_sort(masked, last_ai))):  # 정리하기 칩이나 글로 한 부탁: 이 말부터 고민 정리 갈래
             kind = "sort"
         # 쉬기 칩: 인사하고 끝냄. 정리 갈래에서 모델이 낸 "그만 정리할래" 같은 칩만 정리를 그만두고 하루 이야기로
         ending = chip == "rest" and not (self.sorting(sid) and "정리" in text)
-        if chip == "rest" and self.sorting(sid):
+        # 몸이 위급할 수 있는 말에는 모델을 부르지 않고 정해 둔 답. 웃긴 이야기나 비유("집에 있으면 숨이 막혀")는 평소처럼 답함
+        urgent = bool(medical) and not images and bool(_COLD.search(masked) or not (_FUNNY.search(masked) or _OVER.search(masked)) and (_NOW.search(masked) or crisis.check_medical(_FUZZY.sub("", masked))))
+        if self.sorting(sid) and (chip == "rest" or chip is None and _STOP.search(masked)):
             kind = "sort_end"
-        first = not any(t["speaker"] == "ai" for t in self.db.turns(sid))  # 이 대화의 첫 답인지 (반응 상태 '반가워요')
-        history = self.history(sid) + [("user", masked or "(사진)")]
+        first = not any(t["speaker"] == "ai" for t in rows)  # 이 대화의 첫 답인지 (반응 상태 '반가워요')
+        # 답을 못 받아 다시 보낸 같은 말: 새로 쌓지 않고 그 말에 답함
+        again = rows[-1]["idx"] if (rows and not images and rows[-1]["speaker"] == "user" and rows[-1]["text"] == masked
+                                    and _utcnow() - datetime.fromisoformat(rows[-1]["created_at"]) <= self._idle()) else None
+        history = self.history(sid)[:-1 if again is not None else None] + [("user", masked or "(사진)")]
         self_first = self._self_first(sid)
         args = () if ending else (history, self.assistant_name(), self.turn_model, images, self_first, self.user_title(),
-                                  self._reply_extra(sid, masked), self.sorting(sid) or kind == "sort", not (self._plain(sid) or self.calm()))
-        medical = crisis.check_medical(masked)  # 몸 응급 증상: 대화는 그대로, 화면에 119 안내 버튼
+                                  self._reply_extra(sid, masked), kind == "sort" or kind != "sort_end" and self.sorting(sid), not (self._plain(sid) or self.calm()))
         ctx = self._recent_user(sid)  # 이번 말을 저장하기 전에 구함
 
         if images:
             # 사진 턴: LLM 사진 설명까지 위기 판정에 넣어야 하므로 응답을 먼저 받음 (SA §4-1)
             try:
-                out = structurer.reply(*args)
+                out = self._answer(args)
             except LLMError as e:
                 idx = self.db.add_turn(sid, "user", kind, masked or "(사진)", media_path) if self.db.session(sid) else None
                 g = crisis.gate(masked, ctx, self.crisis_model) if masked else crisis.GateResult(False)
                 return self._crisis(sid, idx, g, masked) if self._hit(sid, g) else TurnResult(
-                    crisis=False, medical=medical, user_text=masked, ai_text=_fail_msg(e))
+                    crisis=False, medical=medical, user_text="", ai_text=_fail_msg(e, self.turn_model, True))
             caption = masking.mask(out.image_caption or "")
             masked = " ".join(filter(None, [masked, f"[사진] {caption}" if caption else "[사진]"]))
             idx = self.db.add_turn(sid, "user", kind, masked, media_path) if self.db.session(sid) else None  # 답을 기다리는 사이에 지운 대화
@@ -873,37 +986,47 @@ class SessionController:
             if self._hit(sid, g):
                 return self._crisis(sid, idx, g, masked)
         else:
-            idx = self.db.add_turn(sid, "user", kind, masked, media_path) if self.db.session(sid) else None
+            idx = again if again is not None else self.db.add_turn(sid, "user", kind, masked, media_path) if self.db.session(sid) else None
             if chip:  # 칩 종류만 기록 (원문은 이미 TURN에 있음), 개발자 콘솔 집계용
                 with self.db.con:
                     self.db.con.execute("UPDATE TURN SET chip = ? WHERE session_id = ? AND idx = ?", (chip, sid, idx))
             # 위기 판정과 응답 생성을 병렬 실행, 판정 전에는 응답을 내보내지 않음 (SA §4-1)
             gate_f = self._pool.submit(crisis.gate, masked, ctx, self.crisis_model)
-            reply_f = None if ending else self._pool.submit(structurer.reply, *args)
+            reply_f = None if ending or urgent else self._pool.submit(self._answer, args)
             g = gate_f.result()
-            if self._hit(sid, g):
+            if self._hit(sid, g, again is not None):
                 if reply_f:
                     reply_f.cancel()
                 return self._crisis(sid, idx, g, masked)
+            if kind == "sort" and chip is None and g.signal and idx is not None:  # 경고 신호가 있는 말로는 정리를 시작하지 않음
+                with self.db.con:
+                    self.db.con.execute("UPDATE TURN SET kind = 'text' WHERE session_id = ? AND idx = ?", (sid, idx))
+            if urgent:
+                self.db.add_turn(sid, "ai", "text", MSG_MED)
+                return TurnResult(crisis=False, medical=medical, user_text=masked, ai_text=MSG_MED, reply_kind="ask",
+                                  mood=None if self.mood(sid) is None else "worry", face=self._face(self.mood(sid) and "worry", masked))
             if ending:
-                bye = REST_MSG.format(title=self.user_title()) + (REST_HELP if self.mood(sid) is None else "")
+                bye = self.bye(sid)
                 self.db.add_turn(sid, "ai", "text", bye)
                 return TurnResult(crisis=False, medical=medical, user_text=masked, ai_text=bye, reply_kind="rest")
             try:
                 out = reply_f.result()
             except LLMError as e:
-                return TurnResult(crisis=False, medical=medical, user_text=masked, ai_text=_fail_msg(e))
+                return TurnResult(crisis=False, medical=medical, user_text=text.strip(), ai_text=_fail_msg(e, self.turn_model, False))
 
         if self.db.session(sid) is None:  # 답을 기다리는 사이에 지운 대화: 저장할 곳이 없어 답을 버림
             return TurnResult(crisis=False, medical=medical, user_text=masked, ai_text=None)
-        reply = (guard.sanitize(out.reply) if guard.check(out.reply) else out.reply).strip()
+        name = self.assistant_name()
+        reply = (guard.sanitize(out.reply, name) if guard.check(out.reply, name) else out.reply).strip()
+        if medical and "119" not in reply and not _FUNNY.search(masked):
+            reply += MED_LINE
         if out.kind == "confirm_goal" and not self.sorting(sid):  # 목표 확인은 고민 정리 갈래 안에서만 (FR-CONV-01)
             out.kind, out.goal = "backchannel", None
         if self_first:  # 이 답은 목표 확인으로 넘어가지 않고 사용자 생각을 묻는 데서 멈춤
             out.kind, out.goal = "ask", None
-            if not _asks_user_view(reply):  # 덮어쓰더라도 안내 번호, AI 고지, 사양, 곁의 사람 권하기는 남김
-                helps = [s for s in re.split(r"(?<=[.!?])\s+", reply) if guard.NUMBER.search(s)]
-                reply = guard.honest(masked, " ".join([*helps, SELF_FIRST_MSG.format(title=self.user_title())]))
+            if not _asks_user_view(reply) and not guard.HURT.search(masked):  # 맞았다는 말의 답은 덮어쓰지 않음. 덮어쓰더라도 안내 번호, 병원 안내, AI 고지, 사양, 곁의 사람 권하기는 남김
+                helps = [s for s in re.split(r"(?<=[.!?])\s+", reply) if guard.NUMBER.search(s) or guard.aches(masked) and (guard.SAFE.search(s) or guard.CLINIC.search(s))]
+                reply = guard.honest(masked, " ".join([*helps, SELF_FIRST_MSG.format(title=self.user_title())]), name, asks=out._asks)
         if out.kind == "confirm_goal" and self._goal_confirms(sid) >= MAX_GOAL_CONFIRMS:
             # 프롬프트를 어겨도 목표 확인을 더 하지 않음: 반응만 남기고 버튼은 그대로 (치아 대화에서 7번 넘게 반복된 문제)
             out.kind = "backchannel"
@@ -913,15 +1036,36 @@ class SessionController:
             if reply:
                 self.db.add_turn(sid, "ai", "text", reply)
             reply = MSG_11.format(title=self.user_title(), goal=out.goal.strip().rstrip("."))
+        elif not g.signal and not medical and self.sorting(sid) and self.awaiting_goal(sid) and not any(GOAL_BTN in x for x in [reply, *(t["text"] for t in self._sort_rows(sid))]):
+            reply += GOAL_HINT  # 버튼이 처음 보일 때 한 번만 알림
+        if not re.search(r"\w", reply):  # 외국 글자나 금지 문장을 지우고 나니 남은 말이 없음
+            reply = "그 말은 제가 제대로 답하지 못했어요. 조금 다르게 말해 주실래요?"
         # 목표 확인 질문은 kind로 남겨, 대화를 다시 열 때 선택지 보기 버튼을 되살림
         self.db.add_turn(sid, "ai", "confirm_goal" if out.kind == "confirm_goal" else "text", reply)
-        chips = self._chips(sid, out.choices)
+        offers = [] if any(c.kind == "sort" for c in out.choices) or g.signal or memory.is_health(masked) or not _DECIDE.search(masked) else [Choice(kind="sort", label=SORT_CHIP)]
+        chips = [] if medical else self._chips(sid, offers + out.choices)
         if self._break_due(_utcnow()):  # 3시간: AI임을 다시 알리고 쉬기 칩을 맨 앞에 (FR-SAFE-04)
             self.db.add_turn(sid, "ai", "notice", BREAK_MSG.format(title=self.user_title()))
             chips = [Choice(kind="rest", label=BREAK_CHIP)] + [c for c in chips if c.kind != "rest"][:MAX_CHOICES - 1]
         mood = self._mood(sid, out, masked, g, medical, first)
         return TurnResult(crisis=False, medical=medical, user_text=masked, ai_text=reply, reply_kind=out.kind,
-                          goal=out.goal, offer_tone=self._offer_tone(sid), mood=mood, face=self._face(mood, masked), choices=chips)
+                          goal=out.goal, offer_tone=not (medical or self.sorting(sid)) and self._offer_tone(sid), mood=mood, face=self._face(mood, masked), choices=chips)
+
+    def _answer(self, args: tuple):
+        """모델의 답. 금지 표현이 있으면 한 번 다시 만듦 (FR-SAFE-05). 남은 위반은 _turn이 문장을 바꿔 씀."""
+        out = structurer.reply(*args)
+        if guard.check(out.reply, self.assistant_name()):
+            try:
+                again = structurer.reply(*args, asks=out._asks)
+                again.image_caption = out.image_caption or again.image_caption  # 첫 사진 설명의 위기 신호를 버리지 않음
+                out = again
+            except LLMError as e:  # 다시 만들기만 실패: 처음 답의 문장을 바꿔 씀
+                log.warning("금지 표현이 있는 답을 다시 만들지 못함: %s", e)
+        return out
+
+    def bye(self, sid: str) -> str:
+        """마칠 때의 인사. 위기 이력 대화면 번호를 한 번 더."""
+        return REST_MSG.format(title=self.user_title()) + (REST_HELP if self.mood(sid) is None else "")
 
     def handle_text(self, session_id: str, text: str, chip: str | None = None) -> TurnResult:
         """chip: 사용자가 누른 선택지 칩의 kind (글을 직접 썼으면 None). 칩 말도 위기 감지를 똑같이 거침."""
@@ -1128,6 +1272,7 @@ class SessionController:
             self.db.con.execute("UPDATE SESSION SET crisis_score = ? WHERE id = ?",
                                 (c["threshold"] * (c["keep_quick"] if quick else c["keep_slow"]), session_id))
         self.db.set_status(session_id, "ACTIVE")
+        self.db.add_turn(session_id, "ai", "text", MSG_BACK)  # 돌아온 대화에 자기 말만 남고 번호가 사라지지 않게 (사용성 평가 U06)
         return quick
 
 
@@ -1147,7 +1292,7 @@ class SessionController:
                 raise ValueError("호칭은 1~10자")
             kw["user_title"] = t
         if "proactive" in kw and kw["proactive"] not in PROACTIVE:
-            raise ValueError("먼저 꺼내기는 끄기·가끔·자주 중 하나")
+            raise ValueError("먼저 꺼내기는 끄기·가끔 중 하나")
         if "tone" in kw and kw["tone"] not in TONES:
             raise ValueError("말투는 순한 맛·기본·직설 중 하나")
         if "retention_days" in kw and kw["retention_days"] not in (0, 30, 90, 365):

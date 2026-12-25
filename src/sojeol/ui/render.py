@@ -144,7 +144,7 @@ BUSY_STEPS = ("위기 신호 다시 확인", "대화 정리 (사실·감정·쟁
 
 
 # 소절이 반응 상태 (FR-CMP-06): 그림의 얼굴은 그대로 두고 작업실 소품 그림과 글로 상태를 알림
-MOOD_LABEL = {"listen": "듣는 중", "curious": "궁금해요", "think": "정리 중", "worry": "걱정돼요", "glad": "반가워요", "smile": "웃는 중"}
+MOOD_LABEL = {"listen": "듣는 중", "curious": "궁금해요", "think": "생각하는 중", "worry": "걱정돼요", "glad": "반가워요", "smile": "웃는 중"}
 FACE = {"curious": "궁금해하는", "think": "생각하는", "worry": "걱정하는", "glad": "반기는", "smile": "웃는", "listen": "듣는"}
 FACES = [f"{m}_{i}" for m in FACE for i in range(1, 9) if (m, i) != ("listen", 1)]  # 표정 그림. 듣는 중 1은 원래 그림이라 없음
 _PROP = {
@@ -202,7 +202,7 @@ def busy_html(step: str, sec: int) -> str:
     """세션 분석 진행 표시. 몇 초마다 다시 그려 멈춘 게 아님을 보여 줌."""
     n = BUSY_STEPS.index(step) + 1 if step in BUSY_STEPS else 0
     bars = "".join(f'<i class="{"on" if i < n else ""}"></i>' for i in range(len(BUSY_STEPS)))
-    return (f'<div class="busy" role="status" aria-live="polite"><b>{n}/{len(BUSY_STEPS)} {e(step)}</b>'
+    return (f'<div class="busy"><b role="status">{n}/{len(BUSY_STEPS)} {e(step)}</b>'
             f'<small>{sec}초째 정리하고 있어요. 보통 1분 안팎 걸리니 창을 닫지 말고 기다려 주세요.</small>'
             f'<div class="steps">{bars}</div></div>')
 

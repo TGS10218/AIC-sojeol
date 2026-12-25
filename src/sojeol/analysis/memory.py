@@ -38,6 +38,10 @@ _WHO = ("아빠 엄마 아버지 어머니 부모님 할머니 할아버지 언�
 WHO_WHEN = _features(_WHO).union(_WHO.split(), *map(_pairs, _WHO.split()))  # "아이", "고양이"처럼 끝 글자가 조사와 같은 말도 그대로 넣음
 
 
+# 기억끼리 견줄 때 세지 않을 말: "수학을 싫어함"과 "영어를 싫어함"은 다른 이야기
+PLAIN = WHO_WHEN | _features("이름 이름은 이름이 이름을 나이 생일 취미 좋아함 좋아해 싫어함 싫어해 잘함 못함 있음 없음 다님")
+
+
 def relevance(query: str, memory: str, skip: set[str] = frozenset(), pairs: bool = True) -> float:
     """지금 대화와 기억이 겹치는 정도 (0~1): 겹친 낱말·글자 쌍 수 ÷ 둘 중 작은 쪽의 수. skip: 겹쳐도 세지 않을 낱말.
     pairs=False: 낱말이 통째로 같을 때만 셈 ("다녀왔어요"와 "다녀옴"은 겹치지 않음).

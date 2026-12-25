@@ -169,7 +169,7 @@ def test_g4_guard_removes_forbidden(text):
 
 
 @pytest.mark.parametrize("text", ["잠이 안 오면 낮잠을 줄여 보세요.", "불면증 관련 공공기관 자료가 있어요.",
-                                  "약은 꼭 의사와 상의해 주세요.", "후회 가능성이 낮아요."])
+                                  "약은 꼭 의사와 상의해 주세요.", "결과는 제가 장담할 수 없어요."])
 def test_g4_guard_keeps_safe_lines(text):
     assert not guard.check(text)
 

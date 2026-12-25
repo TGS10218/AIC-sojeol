@@ -97,6 +97,7 @@ h1, h2, h3, p, li {word-break:keep-all; overflow-wrap:anywhere}
 /* 표정: 작업실 그림과 크기·자리가 같은 투명 그림을 겹침. 살짝 스며들듯 바뀜 */
 .studio .face {position:absolute; inset:0; background-position:var(--at); background-size:var(--fit); background-repeat:no-repeat; animation:face .7s ease-in-out}
 .studio .gone {opacity:0; animation-name:face-gone}
+.wrap.default.full:not(:has(.error, .validation-error)) {display:none !important}  /* Gradio의 영어 진행 표시("processing | 1.0s")가 글자 위에 겹침. 기다림은 앱이 우리말로 알림 */
 @keyframes face {from {opacity:0}}
 @keyframes face-gone {from {opacity:1}}
 .studio .tag {position:absolute; z-index:1; top:28px; left:32px; padding:.25rem .6rem; border-radius:3px; font-size:.8rem; font-weight:700; background:var(--night); color:var(--celadon)}
@@ -128,6 +129,7 @@ h1, h2, h3, p, li {word-break:keep-all; overflow-wrap:anywhere}
 .tabs button {transition:none !important}
 .tabs button[aria-current=page] {width:52px !important; background:var(--paper) !important; font-weight:800 !important}
 .tabs button:hover {width:52px !important}
+.tabs button:focus-visible {outline-color:var(--ink) !important; outline-offset:-5px}  /* 밤 바탕에 묻히지 않게 색인표 안쪽에 어두운 색으로 */
 
 /* 첫 장: 소절이의 한마디 바로 아래에 적음 */
 .first {flex:none !important; gap:0 !important; padding:clamp(40px, 11vh, 110px) 40px 26px 46px}
@@ -160,12 +162,14 @@ h1.says.long {font-size:1.3rem; line-height:1.6; letter-spacing:-.01em}
 .more {border:0 !important; background:none !important; padding:0 !important; box-shadow:none !important}
 .card {padding:1rem 1.1rem !important; border-radius:4px !important; background:var(--leaf) !important; gap:.7rem !important}
 .card > * {background:none !important}
+.lines .wrap {max-height:min(38vh, 340px); overflow-y:auto}  /* 기억이 쌓여도 지우기 버튼과 아래 설정이 첫 화면에 보이게 */
+.desk .fine {margin:0; font-size:.88rem; line-height:1.55; color:var(--ink)}
 
 /* 좁거나 세로로 긴 화면: 그림은 위 띠, 노트는 아래 전체, 색인표는 노트 위쪽 */
 @media (max-width:900px), (max-aspect-ratio:11/10) {
   .room:has(~ .sheet .talk), .sheet:has(.talk) {--strip:24dvh} .room:has(~ .sheet .page), .sheet:has(.page) {--strip:20dvh}
   .studio, .studio.calm {--at:56% 24%; right:0; bottom:auto; height:calc(var(--strip) + 6px)} .studio.calm {--at:50% 46%}
-  .studio::after {background:linear-gradient(to top, rgba(15,24,36,.92), rgba(15,24,36,0) 60%)}
+  .studio::after {background:linear-gradient(to top, rgba(15,24,36,.95), rgba(15,24,36,.74) 48%, rgba(15,24,36,0) 94%)}
   .studio .tag {top:10px; left:auto; right:10px}
   .sign {left:16px; right:16px; bottom:auto; top:calc(var(--strip) - 54px); transform:translateY(-100%); max-width:none}
   .sign h2 {font-size:1.45rem} .sign p, .sign small {margin:.1rem 0 0; font-size:.85rem} .sign svg {width:22px; height:22px} .sign p {text-wrap:balance} .room:has(~ .sheet .page) .sign p {display:none}
@@ -176,7 +180,7 @@ h1.says.long {font-size:1.3rem; line-height:1.6; letter-spacing:-.01em}
 }
 /* 휴대폰의 대화 화면: 표정을 읽을 수 있게 얼굴 쪽으로 가까이 */
 @media (max-width:560px) {.room:has(~ .sheet .talk) .studio:not(.calm) {--at:44% 25%; --fit:auto 190%}}
-@media (max-height:520px) {.sheet, .room {--strip:92px !important} .first {padding-top:16px} .sign p {display:none}}
+@media (max-height:520px) {.sheet, .room {--strip:92px !important} .first {padding-top:16px} .sign p {display:none} .sign {display:flex; align-items:center; gap:.8rem} .sign small {margin:0}}
 @media (prefers-reduced-motion:reduce) {.first, .talk, .page {animation:none}}
 """
 CSS += "".join(f".studio .face-{f} {{background-image:var(--img-face_{f})}}\n" for f in FACES)

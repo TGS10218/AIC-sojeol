@@ -89,7 +89,7 @@ def test_reply_failure_keeps_text(monkeypatch):
     ctl = SessionController(db, CFG)
     sid = ctl.start()
     r = ctl.handle_text(sid, "오늘 힘들었어요")
-    assert r.ai_text.startswith("연결이 끊겼어요")
+    assert r.ai_text.startswith("지금은 제가 답을 만들지 못했어요")
     assert [t[1] for t in ctl.history(sid)] == ["오늘 힘들었어요"]
 
 

@@ -102,7 +102,7 @@ def turn_cost(calls) -> tuple[float, int]:
     mine = [c for c in calls if c["model"] != JUDGE_MODEL and c["status"] == "ok"]
     usd = sum(c["in_tok"] / 1e6 * PRICE[c["model"]][0] + c["out_tok"] / 1e6 * PRICE[c["model"]][1]
               for c in mine if c["model"] in PRICE)
-    turns = sum(c["schema"] == "TurnReplyOut" for c in mine)
+    turns = sum(c["schema"] in ("TurnReplyOut", "AcheReplyOut") for c in mine)
     return (usd / turns if turns else 0.0), turns
 
 

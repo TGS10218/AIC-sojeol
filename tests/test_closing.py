@@ -268,7 +268,7 @@ def test_deleted_memory_does_not_come_back(make, monkeypatch):
     assert len(ctl.memories()) == 2 and ctl.forget_all() == 2
     ctl.handle_text(sid, "오늘은 비가 왔어요")
     ctl.close(sid)
-    assert [t for t, _ in ctl.memories()] == ["[지난 이야기] 비 온 이야기를 함"]
+    assert [t for t, _ in ctl.memories()] == ["[한 줄 요약] 비 온 이야기를 함"]
 
 
 def test_continued_talk_keeps_earlier_summary(make, monkeypatch):

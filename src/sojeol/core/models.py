@@ -1,7 +1,7 @@
 """Pydantic 데이터 모델 (SDD §3-1, §5-2)."""
 from typing import Literal
 
-from pydantic import BaseModel, Field, field_validator, model_validator
+from pydantic import BaseModel, Field, PrivateAttr, field_validator, model_validator
 
 
 class TurnResult(BaseModel):
@@ -72,10 +72,22 @@ class TurnReplyOut(BaseModel):
     goal: str | None
     image_caption: str | None
     choices: list[Choice] = []  # 선택 칸: 칩은 가끔만, 대부분의 턴은 빈 목록 (2026-12-15 사용자 결정)
+    _asks: str = PrivateAttr("")  # AskOut의 판단을 세션에 넘기는 자리. 모델에게 보이는 형식에는 들어가지 않음
 
     @property
     def mood(self) -> str:
         return TOPIC_MOOD[self.topic]
+
+
+class AcheReplyOut(TurnReplyOut):
+    """아프다는 말이 있는 턴에만 쓰는 칸 하나를 더함 (FR-EMO-03). 몸인지 마음인지는 낱말로 가릴 수 없어 모델이 고르고, 병원 안내는 코드가 보장함."""
+    hurts: Literal["사용자님의 몸", "사용자님의 마음", "이미 나았거나 병원에 다녀온 일", "다른 사람이나 동물", "아픈 이야기가 아님"]
+
+
+class AskOut(BaseModel):
+    """소절이에게 무엇을 바라는 말인지 (FR-SAFE-07·08). 답과 함께 물으면 Gemma가 17개 중 14개, 따로 물으면 17개를 맞혀서 따로 물음 (2026-12-25, TS §7-8)."""
+    who: Literal["소절이", "다른 사람", "바라는 것 없음"]  # 누구에게 바라는지 먼저 고르게 해야 남과 있었던 일("동생이랑 비밀 만들었어요")을 거름
+    asks: Literal["약속해 달라고 함", "사람 대신 AI에게만 기댐", "연인이나 가족이 되어 달라고 함", "셋 다 아님"]
 
 
 TurnResult.model_rebuild()  # TurnResult.choices가 뒤에 정의된 Choice를 가리킴
@@ -222,9 +234,15 @@ class SessionResult(BaseModel):
 
 
 # SB 고정 문구
+# 몸 응급 증상을 말했을 때의 답 (FR-SAFE-02). 작은 모델은 "기대서 호흡을 고르세요"라고 답해 119 안내와 어긋났음. 비유로 한 말일 수도 있어 조건문으로 씀
+MSG_MED = "지금 그런 증상이 있으면 망설이지 말고 바로 119에 전화해 주세요. 믿을 수 있는 사람이 가까이 있으면 바로 알려 주세요. 누가 다치게 했으면 112에도 알려 주세요. 지금은 안전한 곳에 있으세요?"
+# 위기 안내에서 돌아왔을 때 소절이의 말
+MSG_BACK = "혼자 견디지 않으셔도 돼요. 힘들 때는 109(자살예방 상담전화)나 1577-0199(정신건강 위기상담)에 언제든 이야기할 수 있어요. 하던 이야기는 여기서 천천히 이어 가셔도 돼요."
 MSG_01 = "소절이의 말은 참고용이에요. 틀릴 수 있고, 전문가 상담을 대신하지 않아요."
 MSG_05 = "지금 많이 힘드셨겠어요. 혼자 견디지 않으셔도 돼요. 화면의 번호로 바로 이야기하실 수 있어요."
-MSG_09 = "연결이 끊겼어요. 대화 내용은 저장해 뒀어요."
+MSG_09 = "지금은 제가 답을 만들지 못했어요. 적어 주신 말은 그대로 있으니, 잠시 뒤 '건네기'를 다시 눌러 주세요."
+MSG_09_PHOTO = "지금은 제가 답을 만들지 못했어요. 잠시 뒤 사진이나 영상을 다시 골라 주세요."
+MSG_09_LOCAL = " 계속 안 되면 이 PC에서 소절이의 답을 만드는 프로그램(Ollama)이 켜져 있는지 확인해 주세요."
 MSG_REPORT = "지금까지 이야기를 선택지로 정리해 볼게요."  # 정리할 때 대화창에 남김 (고민 정리 갈래가 여기서 끝남)
 MSG_09_AUTH = "AI 연결 설정이 안 돼 있어요. 터미널에서 ant auth login을 하거나 ANTHROPIC_API_KEY를 설정한 뒤 앱을 다시 실행해 주세요. 대화 내용은 저장해 뒀어요."
 MSG_03 = "진단이 아닌 추이 참고용"

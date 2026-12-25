@@ -143,7 +143,7 @@ class DB:
                 ("OPTION_FEEDBACK", "asked_at", "TEXT"),
                 # v0.13.0 관계 단계(처음 만남·익숙함·신뢰)와 마지막으로 내린 시각 (FR-CMP-04)
                 ("USER_PROFILE", "relationship_stage", "TEXT DEFAULT 'first'"), ("USER_PROFILE", "stage_at", "TEXT"),
-                ("USER_PROFILE", "greeted_on", "TEXT"),
+                ("USER_PROFILE", "greeted_on", "TEXT"), ("USER_PROFILE", "greet_open", "INTEGER DEFAULT 0"),  # 그날 건넨 말에 아직 답이 없는지
                 # v0.18.0 대화 마무리 처리 (FR-CONV-02, SDD §6): 처리 시각, 한 줄 요약, 이어짐
                 ("SESSION", "closed_at", "TEXT"), ("SESSION", "summary", "TEXT DEFAULT ''"),
                 ("SESSION", "continued", "INTEGER DEFAULT 0"),
@@ -284,7 +284,7 @@ class DB:
             for k, v in kw.items():
                 assert k in {"values_json", "followup_enabled", "assistant_name", "media_save_enabled",
                              "custom_values_json", "user_title", "dev_pw", "tone", "tone_offered", "tone_enabled",
-                             "retention_days", "memory_enabled", "relationship_stage", "stage_at", "greeted_on",
+                             "retention_days", "memory_enabled", "relationship_stage", "stage_at", "greeted_on", "greet_open",
                              "dependency_level", "dependency_at", "dep_signals", "proactive"}, k
                 self.con.execute(f"UPDATE USER_PROFILE SET {k} = ? WHERE id = 1", (v,))
 

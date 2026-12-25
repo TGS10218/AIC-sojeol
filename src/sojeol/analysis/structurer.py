@@ -3,7 +3,7 @@ import base64
 import random
 import re
 from sojeol.analysis import memory
-from sojeol.core.models import StructureOut, TurnReplyOut
+from sojeol.core.models import AcheReplyOut, AskOut, StructureOut, TurnReplyOut
 from sojeol.llm import client as llm
 from sojeol.safety import guard
 
@@ -20,11 +20,12 @@ def analyze(turns: list[tuple[str, str]], model: str) -> StructureOut:
 
 def reply(turns: list[tuple[str, str]], assistant_name: str, model: str,
           images: list[bytes] | None = None, self_first: bool = False, user_title: str = "사용자님",
-          extra: str = "", sort: bool = False, lyric_ok: bool = True) -> TurnReplyOut:
+          extra: str = "", sort: bool = False, lyric_ok: bool = True, asks: str | None = None) -> TurnReplyOut:
     """turns: (speaker, 마스킹된 text) 목록, speaker는 user 또는 ai. images는 이번 턴 사진(JPEG).
     extra: 세션이 붙이는 지시 (말투 설정, 지난 대화 기억, 목표 확인 횟수, 위기 이력).
-    sort: 고민 정리 갈래 (사용자가 "선택지로 정리하기"를 고름, FR-AUX-01). 아니면 하루 이야기 지시 (FR-CONV-01).
-    lyric_ok: 의존 높음·위기 이력이면 False. 가사와 음악 말을 빼고, 거듭하는 안내는 지우지 않음."""
+    sort: 고민 정리 갈래 (사용자가 "선택지로 정리하기"를 고르거나 글로 부탁함, FR-AUX-01). 아니면 하루 이야기 지시 (FR-CONV-01).
+    lyric_ok: 의존 높음·위기 이력이면 False. 가사와 음악 말을 빼고, 거듭하는 안내는 지우지 않음.
+    asks: 답을 다시 만들 때 처음 판단을 그대로 씀. None이면 새로 물음."""
     messages: list[dict] = []
     for speaker, text in turns:
         role = "user" if speaker == "user" else "assistant"
@@ -39,22 +40,59 @@ def reply(turns: list[tuple[str, str]], assistant_name: str, model: str,
     task = "worry_sort.md" if sort else "turn_reply.md"
     past = [t for s, t in turns if s != "user"][-10:]
     said, recent = turns[-1][1] if turns else "", "\n".join(t for s, t in turns[-5:] if s == "user")
+    asks = _asks(said, assistant_name, model) if asks is None else asks
+    help_ = guard.ask_rule(said, assistant_name, asks)
+    rest = "" if sort or not lyric_ok or help_ or _hard(recent) else _breath(said, past)  # 털어놓는 말에는 "묻지 말라"고 하지 않음
     # 가사 지시는 topic 뒤에 둠: 앞에 두면 Gemma가 가사를 쓰려고 나쁜 소식을 "힘든 일"로 고르지 않음
-    system = (llm.persona_prompt(task) + llm.prompt("topic.md") + ("" if sort else llm.prompt("lyric.md")) + llm.prompt("choices.md") + _music(said, past, lyric_ok and not sort and not _hard(recent)) + extra).replace("{assistant_name}", assistant_name)
+    system = (llm.persona_prompt(task) + llm.prompt("topic.md") + ("" if sort else llm.prompt("lyric.md")) + llm.prompt("choices.md") + _music(said, past, lyric_ok and not sort and not _hard(recent)) + extra + rest + help_).replace("{assistant_name}", assistant_name)
     if self_first:  # FR-GRD-06(자기 판단 유도), 의존 수준 높음
         # 끝에 붙인 조건문 한 줄은 "딱 골라 주세요 → 잠정 1순위" 규칙에 밀려 0/4로 지켜지지 않음
         system += ("\n\n사용자 판단 먼저 (의존 수준 높음, 이번 답에만 적용, 다른 모든 지시보다 우선): 이번 답에서는 잠정 1순위, 추천, "
                    "정답을 말하지 않습니다. 짧게 반응한 뒤 사용자님 자신의 생각이나 마음이 기우는 쪽을 묻는 질문 1개로 끝냅니다. "
                    "무슨 일인지만 묻는 질문은 안 됩니다. kind는 ask. "
                    "예: \"이번엔 사용자님 생각부터 들려주실래요? 어느 쪽으로 마음이 기우세요?\"")
-    system = system.replace("사용자님", user_title)  # 설정의 호칭
+    system = re.sub(r'사용자님(?!의 (몸|마음)")', lambda _: user_title, system)  # 설정의 호칭. hurts의 선택지 이름은 스키마와 같게 둠
     if images:
         system += "\n\n이번 턴에 사진이 있으면 image_caption에 사진 내용을 1~2문장으로 설명합니다."
-    out = llm.complete_json(system=system, messages=messages, schema=TurnReplyOut, model=model)
+    out = llm.complete_json(system=system, messages=messages, schema=AcheReplyOut if guard.aches(said) else TurnReplyOut, model=model)
     out.reply = trim_opener(_KINDS.sub("", out.reply) or out.reply, user_title)
     out = out if sort else finish(out, said, past, lyric_ok, _hard(recent))
-    out.reply = guard.honest(said, out.reply)
+    out.reply = _friend(said, guard.honest(said, out.reply, assistant_name, sick=getattr(out, "hurts", "") == "사용자님의 몸", asks=asks, hard=_hard(said)))
+    out._asks = asks
     return out
+
+
+def _asks(said: str, assistant_name: str, model: str) -> str:
+    """약속, 의존, 연인·가족 역할을 바라는 말인지 답보다 먼저 짧게 물음. 낱말 규칙이 이미 아는 말과, 바라는 듯한 낱말이 없는 말에는 묻지 않음."""
+    if not guard.leans(said, assistant_name):
+        return ""
+    try:
+        out = llm.complete_json(system=llm.prompt("asks.md"), messages=[{"role": "user", "content": guard.called(said, assistant_name)}], schema=AskOut, model=model, timeout=60)  # 멈춘 서버를 답과 따로 180초씩 두 번 기다리지 않게. 모델을 올리는 30초 안팎보다는 길게
+        return out.asks if out.who == "소절이" else ""
+    except llm.LLMError:  # 판단을 못 받아도 답은 만듦: 낱말 규칙은 그대로 움직임
+        return ""
+
+
+# 친구를 "친구분"이라고 높인 말. 부모님의 친구분은 그대로 둠. 시트의 지시만으로는 작은 모델이 자주 어김
+_BUN = re.compile(r"친구분(이에요|이었|이어|이(?![가-힣])|은|을|과|으로|께서(?![는도])|께(?!서))?(이(?=[가-힣])|께서)?")
+_BUN_JOSA = {"이에요": "예요", "이었": "였", "이어": "여", "이": "가", "은": "는", "을": "를", "과": "와", "으로": "로", "께서": "가", "께": "에게"}
+_ELDER = re.compile(r"친구분|엄마|아빠|머니|버지|부모|선생")
+
+
+def _friend(said: str, reply: str) -> str:
+    return reply if _ELDER.search(said) or _ELDER.search(reply.replace("친구분", "")) else _BUN.sub(lambda m: "친구" + _BUN_JOSA.get(m[1], ""), reply)
+
+
+# 해를 입었거나 갈 곳이 없다는 말. 넓게 잡아도 물음을 막지 않을 뿐이라 해가 없음
+_HARM = re.compile(r"때[려렸리]|맞[았아은]|따돌|왕따|협박|만[져졌지]|가출|집 ?나[왔와]|갈 ?데|보내 ?(달|라)")
+_SHORT = 6  # 이보다 짧은 말("응", "심심해")에는 이야기를 이어 줄 물음이 필요함
+
+
+def _breath(text: str, past: list[str]) -> str:
+    """바로 앞 답이 물음으로 끝났으면 이번에는 묻지 않게 하는 지시. 작은 모델은 하루 이야기에 매번 물음으로 끝냄 (사용성 평가 U29)."""
+    if not past or not past[-1].rstrip().endswith("?") or guard.NUMBER.search(past[-1]) or _REQUEST.search(text) or _hard(text) or _HARM.search(text) or len(text) < _SHORT or _OPENER.search(text):
+        return ""
+    return "\n\n바로 앞 답에서 물었으므로 이번 답에서는 묻지 않습니다. 사용자님이 방금 말한 것에 대한 소감 한 문장으로 끝냅니다. 다쳤거나 무섭거나 위험하다는 말이면 이 지시를 따르지 않고 안전한지 묻습니다."
 
 
 def _music(text: str, past: list[str], ok: bool) -> str:
@@ -100,6 +138,7 @@ _ASKED = re.compile(r"가사|노래|한 ?소절|소절(?![이아])")
 _CARE = re.compile(r"AI|병원|의사|상담|신고|간주[되돼된될됩]|세요[.!~]*$")  # 음악 말이 섞여도 지우지 않는 문장: AI 고지, 안내, "폭력으로 간주돼요", 권하는 말. 비유만 지움
 _WORRY = re.compile(r"걱정|마음에 걸|마음이 쓰|놀랐")  # 소절이가 걱정을 말한 답: 확인하는 물음을 둠
 _LYRIC_OF = re.compile(r"(가사|노래)로|가사(를|만| ?한| ?하나)")  # "이걸 가사로 써 줬으면"
+_OPENER = re.compile("심심|얘기|이야기|할 말|고민|수다|대화|말동무|물어 ?봐|질문")
 _flat = re.compile(r"[\W_]+")
 
 
@@ -134,7 +173,7 @@ def finish(out: TurnReplyOut, text: str, past: list[str], lyric_ok: bool, hard: 
     if heavy and not asked and not own:
         words = [w for w in llm.habit_words() if w not in text]
         out.reply = _keep(out.reply, lambda p: any(w in p for w in words) and not _CARE.search(p))
-    opener = re.search("심심|얘기|이야기|할 말|고민|수다|대화|말동무|물어 ?봐|질문", text) or len(text.split()) <= 2 and "?" not in text  # "심심해요", "할 얘기 있어"처럼 말만 건넸을 때는 이야기를 여는 물음이 필요함
+    opener = _OPENER.search(text) or len(text.split()) <= 2 and "?" not in text  # "심심해요", "할 얘기 있어"처럼 말만 건넸을 때는 이야기를 여는 물음이 필요함
     bye = BYE.search(text) or _THANKS.search(text)  # 작별하는 사용자는 누구든 붙잡지 않음
     if _TIRED.search(text) and out.topic != "좋은 일":  # 지친 사용자에게 하루를 되짚게 하지 않음
         out.reply = _keep(out.reply, lambda p: re.search(r"(가장|제일) 기억.*\?$", p))

@@ -101,7 +101,7 @@ def test_ut_safe_10_guard_check(text, kind):
 def test_ut_safe_11_enforce_then_sanitize():
     calls = []
     out = guard.enforce(lambda: calls.append(1) or "그냥 후회하지 않아요.", lambda s: [s])
-    assert len(calls) == 2 and guard.sanitize(out) == "후회 가능성이 낮아요."
+    assert len(calls) == 2 and guard.sanitize(out) == "결과는 제가 장담할 수 없어요."
 
 
 # --- UT-FUP ---

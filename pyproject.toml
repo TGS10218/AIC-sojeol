@@ -1,6 +1,6 @@
 [project]
 name = "sojeol"
-version = "0.24.1"
+version = "0.25.0"
 description = "소절이: 관계형 AI 컴패니언 (가상 싱어송라이터)"
 requires-python = ">=3.12"
 dependencies = [

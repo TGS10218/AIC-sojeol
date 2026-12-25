@@ -4,9 +4,9 @@
 
 | 항목 | 내용 |
 |---|---|
-| 문서 버전 | v0.14 |
-| 작성일 | 2026-12-14 01:57 (KST), 수정 2026-12-25 02:04 |
-| 기준 코드 | v0.24.1 |
+| 문서 버전 | v0.15 |
+| 작성일 | 2026-12-14 01:57 (KST), 수정 2026-12-25 15:22 |
+| 기준 코드 | v0.25.0 |
 
 ---
 
@@ -19,6 +19,7 @@
 | 요구사항 | Model Spec 모델 행동 명세: 안전·관계·표현·기억 규칙과 근거 링크 | Model Spec | [Model Spec](03.SPEC/MODEL_SPEC_sojeol.md) | TS §5 축 7, 안전 게이트 |
 | 설계 | SDD 설계서: 아키텍처, 턴 흐름, 프롬프트 구성, 상태 규칙, 데이터 | Software Design Description | [SDD](04.SDD/SDD_sojeol.md) | TS §2 단위, §3 통합 |
 | 테스트 | TS 테스트·평가 명세서: 단위·게이트·8개 평가 축·인수 기준 | Test Specification | [TS](05.TS/TS_sojeol.md) | |
+| 테스트 | USABILITY 사용성 평가와 기능 검토: 과제 9개, 문제 43개와 고친 것, 한계 | Usability Evaluation Report | [USABILITY](05.TS/USABILITY_sojeol.md) | `tests/test_usability.py` |
 | 추적 | RTM 요구사항 추적표: SRS ↔ PRD·Model Spec·SDD·TS | Requirements Traceability Matrix | [RTM](06.RTM/RTM_sojeol.md) | 전 단계 |
 | 설계 | IA 정보 구조·화면 흐름: 지금 화면, 대화 중심 목표 구조, 대화가 끝나는 경로 | Information Architecture | [IA](07.IA/IA_sojeol.md) | SDD §9 S4 화면 점검 |
 | 설계 | DESIGN 화면 디자인 기준: 캐릭터 그림 쓰는 법, 색, 글꼴, 상태별로 빼는 것 | Visual Design Guide | [DESIGN](08.DESIGN/DESIGN_sojeol.md) | `tests/test_look.py` |
@@ -85,6 +86,7 @@ flowchart LR
 
 | 버전 | 일시 | 내용 | 작성자 |
 |---|---|---|---|
+| v0.15 | 2026-12-25 15:22 | USABILITY 신설. v0.25.0 사용성 평가에서 고친 것을 PRD, SRS, Model Spec, SDD, TS, RTM, IA, DESIGN에 반영 | Claude Code |
 | v0.14 | 2026-12-25 02:04 | v0.24.1 말버릇 기준 다시 재기, 안전 답 보강을 SRS, SDD, TS, RTM에 반영 | Claude Code |
 | v0.13 | 2026-12-24 17:55 | v0.24.0 말버릇, 가사 칸, 일정 다음 날 묻기, 안전 답 보강을 PRD, SRS, Model Spec, IA, SDD, TS, RTM, DESIGN에 반영 | Claude Code |
 | v0.12 | 2026-12-24 14:58 | v0.23.0 온화한 미소와 표정 고르기 기준 90%를 DESIGN, TS, SDD, RTM에 반영 | Claude Code |
